@@ -9,10 +9,12 @@
 ```
 agent-harness/
 ├── AGENTS.md                     项目约定：文字、代码风格、依赖、测试、开发流程
+├── CLAUDE.md -> AGENTS.md        供 Claude Code 读取同一份约定
 ├── .env.example                  模型插件预留配置
 ├── docs/
 │   ├── cordis-tutorial.md        案例驱动的 Cordis 教程
-│   └── project-requirements.md  项目需求
+│   ├── project-requirements.md  项目需求
+│   └── classroom-prompts.md     课堂操作提示词清单（按老师截图顺序）
 ├── tests/
 │   └── cordis.spec.ts           LLM 请求 + Web Search 的最小测试案例
 ├── src/core/

@@ -52,4 +52,4 @@
 ./.local/node/bin/node --env-file-if-exists=.env --import tsx --test tests/cordis.spec.ts
 ```
 
-期望 4 个用例全部通过、0 失败，且测试期间不发生任何真实网络请求。
+期望 6 个用例全部通过、0 失败，且测试期间不发生任何真实网络请求。

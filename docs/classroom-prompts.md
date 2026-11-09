@@ -36,7 +36,7 @@ docs 写一个关于 cordis 的教程文档，使用案例驱动：构建具备�
 在 tests 里面测试 cordis，案例：构建一个带 llm 请求 + websearch 的最小测试案例
 ```
 
-已复刻产物：`tests/cordis.spec.ts`，4 个 `node:test` 用例，`# pass 4 / # fail 0`。
+已复刻产物：`tests/cordis.spec.ts`，6 个 `node:test` 用例，`# pass 6 / # fail 0`；覆盖注册与 `inject` 等待、LLM→搜索→去重链路、并发上限、插件卸载清理。
 
 ### P4 · 澄清接口边界（截图 5，15:12）
 

@@ -14,7 +14,29 @@ interface SearchHit {
 type AgentContext = Context & {
   llm: LlmService
   websearch: WebSearchService
+  limiter: LimiterService
   crawlerAgent: CrawlerAgentService
+}
+
+/** 并发闸门：固定数量的 worker 轮流取任务，结果按输入顺序回填。 */
+class LimiterService extends Service {
+  constructor(ctx: Context, private readonly limit: number) {
+    super(ctx, 'limiter')
+  }
+
+  async map<T, R>(items: T[], task: (item: T) => Promise<R>): Promise<R[]> {
+    const output = new Array<R>(items.length)
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < items.length) {
+        const index = cursor++
+        output[index] = await task(items[index])
+      }
+    }
+    const size = Math.min(this.limit, items.length)
+    await Promise.all(Array.from({ length: size }, worker))
+    return output
+  }
 }
 
 /** 本地模拟的模型服务：不读取网络，只记录请求并返回预设检索式。 */
@@ -54,7 +76,7 @@ class CrawlerAgentService extends Service {
   async collect(topic: string): Promise<SearchHit[]> {
     const ctx = this.ctx as AgentContext
     const plan = await ctx.llm.ask(topic)
-    const batches = await Promise.all(plan.queries.map((query) => ctx.websearch.search(query)))
+    const batches = await ctx.limiter.map(plan.queries, (query) => ctx.websearch.search(query))
     const seen = new Set<string>()
     const hits: SearchHit[] = []
     for (const hit of batches.flat()) {
@@ -77,38 +99,46 @@ const dataset: Record<string, SearchHit[]> = {
   ],
 }
 
-async function compose(plan: LlmPlan) {
+async function compose(plan: LlmPlan, limit = 2) {
   let llm!: LlmService
   let websearch!: WebSearchService
+  let limiter!: LimiterService
   let crawlerAgent!: CrawlerAgentService
 
   const ctx = new Context() as AgentContext
 
   const llmPlugin = (c: Context) => { llm = new LlmService(c, plan) }
   const searchPlugin = (c: Context) => { websearch = new WebSearchService(c, dataset) }
+  const limiterPlugin = (c: Context) => { limiter = new LimiterService(c, limit) }
   const agentPlugin = {
     name: 'crawler-agent',
-    inject: ['llm', 'websearch'] as string[],
+    inject: ['llm', 'websearch', 'limiter'] as string[],
     apply(c: Context) {
       crawlerAgent = new CrawlerAgentService(c)
     },
   }
 
+  // 故意先装依赖方，验证 inject 会等依赖就绪后再加载。
+  const agentFiber = ctx.plugin(agentPlugin)
+  const readyBeforeDeps = Boolean(ctx.get('crawlerAgent'))
+  await ctx.plugin(limiterPlugin)
   await ctx.plugin(llmPlugin)
   await ctx.plugin(searchPlugin)
-  await ctx.plugin(agentPlugin)
+  await agentFiber
 
-  return { ctx, llm, websearch, crawlerAgent }
+  return { ctx, llm, websearch, limiter, crawlerAgent, agentFiber, readyBeforeDeps }
 }
 
 test('Cordis 把模型与搜索插件组合成 crawlerAgent 服务', async () => {
-  const { ctx, llm, websearch, crawlerAgent } = await compose({ queries: [] })
+  const { ctx, llm, websearch, limiter, crawlerAgent, readyBeforeDeps } = await compose({ queries: [] })
   assert.equal(llm.name, 'llm')
   assert.equal(websearch.name, 'websearch')
+  assert.equal(limiter.name, 'limiter')
   assert.equal(crawlerAgent.name, 'crawlerAgent')
   assert.ok(Array.isArray(llm.calls))
   assert.ok(Array.isArray(websearch.calls))
-  for (const name of ['llm', 'websearch', 'crawlerAgent']) {
+  assert.equal(readyBeforeDeps, false, 'inject 未就绪时不应加载 crawlerAgent')
+  for (const name of ['llm', 'websearch', 'limiter', 'crawlerAgent']) {
     assert.ok(ctx.get(name), `${name} 应注册到 Context`)
   }
 })
@@ -155,3 +185,51 @@ test('空检索式不触发搜索，且全程不调用 fetch', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+test('limiter 把并发压在配置上限内，结果保持输入顺序', async () => {
+  const { limiter } = await compose({ queries: [] }, 2)
+  let running = 0
+  let peak = 0
+
+  const results = await limiter.map([1, 2, 3, 4, 5], async (n) => {
+    running += 1
+    peak = Math.max(peak, running)
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    running -= 1
+    return n * 2
+  })
+
+  assert.equal(peak, 2)
+  assert.deepEqual(results, [2, 4, 6, 8, 10])
+})
+
+test('卸载插件会注销服务并执行 effect 清理', async () => {
+  const { ctx, agentFiber } = await compose({ queries: [] })
+  let ticks = 0
+
+  const loopFiber = ctx.plugin({
+    name: 'crawler-loop',
+    inject: ['crawlerAgent'] as string[],
+    apply(c: Context) {
+      c.effect(() => {
+        const timer = setInterval(() => { ticks += 1 }, 2)
+        return () => clearInterval(timer)
+      })
+    },
+  })
+  await loopFiber
+
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await loopFiber.dispose()
+  const stopped = ticks
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  assert.ok(stopped > 0, '定时器在插件存活期间应触发')
+  assert.equal(ticks, stopped, '卸载后定时器不应继续触发')
+  assert.ok(ctx.get('crawlerAgent'), '卸载 loop 不影响 crawlerAgent')
+
+  await agentFiber.dispose()
+  assert.equal(ctx.get('crawlerAgent'), undefined)
+})
+
+

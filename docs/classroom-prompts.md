@@ -76,7 +76,7 @@ docs 下创建项目产品需求，你先创建，然后我一步步让你补充
 参考 https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/core 把 agent agent-loop session scope system-prompt tools 的核心接口和 cordis 核心调用 copy 到 src/core 下，然后每个模块，需要展开其 src 内部的 ts 代码，不要嵌套多级，例如: src/core/agent/**/*.ts，你先完成copy任务，然后等我下个命令
 ```
 
-已复刻产物：`src/core/` 下 6 个模块共 37 个 `.ts` + `vendor/cordis/` 9 个 `.ts`，扁平展开；`src/core/agent/` 恰好 8 个 `.ts`。
+已复刻产物：`src/core/` 下 6 个模块共 36 个 `.ts` + `vendor/cordis/` 9 个 `.ts`，扁平展开；`src/core/agent/` 恰好 8 个 `.ts`。
 
 ### P8 · 画依赖图（截图 9）
 

@@ -1,6 +1,6 @@
 # websearch 接口设计（对齐稿）
 
-状态：待讨论，未实现。接口核对日期：2026-11-16。
+状态：已实现，2026-11-16 课堂复刻。接口核对日期：2026-11-16。
 
 本文对齐产品需求和插件约定。目标是为 Agent 提供可追溯来源的网页搜索结果，先接入 DeepSeek，后续能替换为其他搜索服务。搜索负责发现候选来源；页面阅读、证据核验和因果分析分别由后续工具及 Agent 完成。
 
@@ -26,19 +26,18 @@
 
 ## 2. 目录结构
 
-以下为计划新增，未表示文件已经存在：
+以下为当前实现，新增后端时按同一层次扩展：
 
 ```
 src/plugins/websearch/
-├── index.ts              # 配置、注册方法与对外入口
+├── index.ts              # 工具规格、参数归一、去重与调用入口
 ├── types.ts              # 公共契约，声明 tools 与 schema 的工具
 ├── tool-spec.ts          # 工具名、参数校验、输出 schema 与 render
 └── backends/
     └── deepseek.ts       # 配置读取、HTTP 请求、响应与错误转换
 
 tests/plugins/websearch/
-├── tool-spec.ts          # 参数校验、输出投影与范围
-└── deepseek.spec.ts      # 本地 HTTP 端口协议测试
+└── deepseek.spec.ts      # 参数校验、范围、去重与本地 HTTP 端口协议测试
 
 docs/
 └── websearch.md          # 本设计文档

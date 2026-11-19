@@ -28,6 +28,12 @@ interface WireDelta {
   reasoning_content?: string
 }
 
+interface WireUsage {
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+}
+
 /** Map provider-specific stream frames to one normalized turn. */
 export function normalizeFrames(frames: readonly WireDelta[]): SeedTurn {
   let text = ''
@@ -37,6 +43,20 @@ export function normalizeFrames(frames: readonly WireDelta[]): SeedTurn {
     if (typeof frame.reasoning_content === 'string') reasoning += frame.reasoning_content
   }
   return { text, reasoning }
+}
+
+/** Ark reports usage on a trailing frame whose choices array is empty. */
+export function readUsage(value: unknown): TokenUsage | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const usage = value as WireUsage
+  if (typeof usage.prompt_tokens !== 'number' || typeof usage.completion_tokens !== 'number') {
+    return undefined
+  }
+  return {
+    promptTokens: usage.prompt_tokens,
+    completionTokens: usage.completion_tokens,
+    totalTokens: usage.total_tokens ?? usage.prompt_tokens + usage.completion_tokens,
+  }
 }
 
 /** Seed provider: text chat over the Ark-compatible streaming endpoint. */
@@ -55,6 +75,7 @@ export class SeedProvider {
         model: this.config.model,
         messages,
         stream: true,
+        stream_options: { include_usage: true },
       }),
     })
     if (!response.ok) {
@@ -62,19 +83,25 @@ export class SeedProvider {
     }
     const body = await response.text()
     const frames: WireDelta[] = []
+    let usage: TokenUsage | undefined
     for (const line of body.split('\n')) {
       if (!line.startsWith('data:')) continue
       const raw = line.slice(5).trim()
       if (raw === '[DONE]') break
       try {
-        const parsed = JSON.parse(raw) as { choices?: Array<{ delta?: WireDelta }> }
+        const parsed = JSON.parse(raw) as {
+          choices?: Array<{ delta?: WireDelta }>
+          usage?: unknown
+        }
         const delta = parsed.choices?.[0]?.delta
         if (delta) frames.push(delta)
+        usage = readUsage(parsed.usage) ?? usage
       } catch {
         continue
       }
     }
-    return normalizeFrames(frames)
+    const turn = normalizeFrames(frames)
+    return usage === undefined ? turn : { ...turn, usage }
   }
 }
 

@@ -24,4 +24,4 @@
 
 可直接运行根目录脚本 `./dsh`、`./dsh --help` 或 `./dsh prompt "任务"`。它使用项目本地 Node 和 tsx，不依赖 build。
 
-`pnpm dsh` 通过 tsx 直接执行 `src/main.ts`，无需 build；`pnpm dev` 保留为等价入口。源码运行：`pnpm dsh`。
+`pnpm dsh` 通过 tsx 直接执行 `src/main.ts`，无需 build。

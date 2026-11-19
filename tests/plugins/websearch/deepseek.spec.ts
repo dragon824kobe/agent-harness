@@ -95,6 +95,11 @@ void test('invoke count=5', async () => {
   assert.equal(out.results.length, 5)
 })
 
+void test('invoke count=10', async () => {
+  const out = await createWebSearch(fixedBackend(sample(20))).invoke({ query: 'x', count: 10 })
+  assert.equal(out.results.length, 10)
+})
+
 void test('invoke count=50', async () => {
   const out = await createWebSearch(fixedBackend(sample(60))).invoke({ query: 'x', count: 50 })
   assert.equal(out.results.length, 50)

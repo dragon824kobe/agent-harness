@@ -1,0 +1,10 @@
+# standard preset: tools available to every session.
+id: standard
+name: standard
+plugins:
+  - id: web-search
+    name: ../../src/plugins/websearch/index.ts
+    config:
+      provider: deepseek
+      count: 10
+      includeSnippet: false

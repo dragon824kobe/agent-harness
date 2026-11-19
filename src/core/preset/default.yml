@@ -1,0 +1,10 @@
+# Default preset template. Copied to ~/.dsh/agent.cordis.yml on first run.
+id: standard
+name: standard
+plugins:
+  - id: web-search
+    name: ../../src/plugins/websearch/index.ts
+    config:
+      provider: deepseek
+      count: 10
+      includeSnippet: false

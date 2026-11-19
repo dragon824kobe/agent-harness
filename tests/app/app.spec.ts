@@ -54,7 +54,7 @@ void test('createExecutor 拒绝未启用工具', async () => {
 
 void test('createExecutor 返回已启用工具', async () => {
   const exec = createExecutor([{ id: 'web-search', name: 'x' }])
-  const out = await exec.execute({ name: 'web-search', args: { q: 'a' } })
+  const out = await exec.execute({ name: 'web-search', args: { q: 'a' } }) as { name: string }
   assert.equal(out.name, 'web-search')
 })
 

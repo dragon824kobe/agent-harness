@@ -2,9 +2,10 @@
 id: standard
 name: standard
 plugins:
-  - id: web-search
+  - id: websearch
     name: ../../src/plugins/websearch/index.ts
     config:
-      provider: deepseek
-      count: 10
       includeSnippet: false
+      count: 10
+  - id: weather
+    name: ../../src/plugins/weather/index.ts

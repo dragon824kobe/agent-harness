@@ -31,6 +31,8 @@ export interface ChatTool {
 
 export interface ChatOptions {
   readonly tools?: readonly ChatTool[]
+  /** Receives text deltas as they arrive, for live terminal output. */
+  readonly onText?: (delta: string) => void
 }
 
 export interface TokenUsage {
@@ -161,25 +163,46 @@ export class SeedProvider {
     if (!response.ok) {
       throw new Error(`seed provider returned ${response.status}`)
     }
-    const body = await response.text()
     const frames: WireDelta[] = []
     let usage: TokenUsage | undefined
-    for (const line of body.split('\n')) {
-      if (!line.startsWith('data:')) continue
+    const consume = (line: string) => {
+      if (!line.startsWith('data:')) return false
       const raw = line.slice(5).trim()
-      if (raw === '[DONE]') break
+      if (raw === '[DONE]') return true
       try {
         const parsed = JSON.parse(raw) as {
           choices?: Array<{ delta?: WireDelta }>
           usage?: unknown
         }
         const delta = parsed.choices?.[0]?.delta
-        if (delta) frames.push(delta)
+        if (delta) {
+          frames.push(delta)
+          if (delta.content) options.onText?.(delta.content)
+        }
         usage = readUsage(parsed.usage) ?? usage
       } catch {
-        continue
+        // A partial or vendor-specific frame is skipped; later frames still count.
+      }
+      return false
+    }
+
+    const reader = response.body?.getReader()
+    if (reader === undefined) throw new Error('seed provider returned an empty body')
+    const decoder = new TextDecoder()
+    let pending = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      pending += decoder.decode(value, { stream: true })
+      const lines = pending.split('\n')
+      pending = lines.pop() ?? ''
+      if (lines.some(consume)) {
+        await reader.cancel()
+        break
       }
     }
+    if (pending !== '') consume(pending)
+
     const turn = normalizeFrames(frames)
     return usage === undefined ? turn : { ...turn, usage }
   }

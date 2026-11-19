@@ -32,9 +32,10 @@
 src/plugins/websearch/
 ├── index.ts              # 工具规格、参数归一、去重与调用入口
 ├── types.ts              # 公共契约，声明 tools 与 schema 的工具
-├── tool-spec.ts          # 工具名、参数校验、输出 schema 与 render
+├── tool-spec.ts          # 工具名、参数校验、模型侧工具绑定
 └── backends/
-    └── deepseek.ts       # 配置读取、HTTP 请求、响应与错误转换
+    ├── bing.ts           # 无密钥 HTML 抓取，默认后端
+    └── deepseek.ts       # 检索接口，需要 SEARCH_API_KEY
 
 tests/plugins/websearch/
 └── deepseek.spec.ts      # 参数校验、范围、去重与本地 HTTP 端口协议测试
@@ -43,7 +44,9 @@ docs/
 └── websearch.md          # 本设计文档
 ```
 
-新增后端时，增加 `backends/<name>.ts`，并同步 `README`，仅在某个后端确实需要独立配置时才新增子目录，不提前空洞化。
+后端选择由 `SEARCH_PROVIDER` 决定：默认 `bing`，配置 `SEARCH_API_KEY` 后可切到 `deepseek`。新增后端时增加 `backends/<name>.ts` 并在 `src/app/env.ts` 的配置读取中登记，仅在某个后端确实需要独立配置时才新增子目录，不提前空洞化。
+
+天气类时效查询由独立工具 `weather`（`src/plugins/weather/`）承担：它走 wttr.in 返回结构化实况与预报，不需要密钥，与 `websearch` 一样由 preset 声明、按工具名调用。
 
 ## 3. 最小公共契约
 

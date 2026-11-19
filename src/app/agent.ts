@@ -11,7 +11,12 @@ export interface ToolRecord {
 
 export interface AgentDeps {
   /** One model request; the provider owns transport and protocol details. */
-  chat(messages: readonly ChatMessage[], tools: readonly ChatTool[], signal?: AbortSignal): Promise<SeedTurn>
+  chat(
+    messages: readonly ChatMessage[],
+    tools: readonly ChatTool[],
+    signal?: AbortSignal,
+    onText?: (delta: string) => void,
+  ): Promise<SeedTurn>
   /** Run one tool call; failures are observations, not loop exits. */
   execute(call: { name: string; args: Record<string, unknown> }, signal?: AbortSignal): Promise<unknown>
   readonly tools?: readonly ChatTool[]

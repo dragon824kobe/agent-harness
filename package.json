@@ -11,7 +11,10 @@
     "test:session": "./.local/node/bin/node --env-file-if-exists=.env --import tsx --test tests/session-spec.ts",
     "typecheck": "./.local/node/bin/node ./.local/node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
     "typecheck:core": "./.local/node/bin/node ./.local/node_modules/typescript/bin/tsc -p tsconfig.core.json --noEmit",
-    "docs": "echo 'docs/ 下为教程与项目需求文档'"
+    "docs": "echo 'docs/ 下为教程与项目需求文档'",
+    "dsh": "./dsh",
+    "test:plugins": "./.local/node/bin/node --import tsx --test tests/plugins/websearch/deepseek.spec.ts tests/plugins/providers/seed/seed.spec.ts",
+    "typecheck:plugins": "./.local/node/bin/node ./.local/node_modules/typescript/bin/tsc -p tsconfig.plugins.json --noEmit"
   },
   "dependencies": {
     "cordis": "4.0.0-rc.12"

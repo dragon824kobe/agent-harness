@@ -20,7 +20,7 @@ void test('normalizeFrames 正文与推理独立', () => {
 })
 
 void test('normalizeFrames 忽略空帧', () => {
-  assert.deepEqual(normalizeFrames([{}, { content: '' }]), { text: '', reasoning: '' })
+  assert.deepEqual(normalizeFrames([{}, { content: '' }]), { text: '', reasoning: '', toolCalls: [] })
 })
 
 const messages: ChatMessage[] = [

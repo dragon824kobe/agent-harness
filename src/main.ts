@@ -8,6 +8,7 @@ import { ensureUserPreset } from './app/config.ts'
 import { readModelConfig, readSearchConfig } from './app/env.ts'
 import { mountPreset } from './app/preset.ts'
 import { renderTrace } from './app/tui/index.ts'
+import { renderHeader, renderUser, renderAssistant, renderStatus, renderPrompt } from './app/tui/chat.ts'
 import type { Preset } from './core/preset/index.ts'
 import { SeedProvider, type ChatMessage, type ChatTool } from './plugins/providers/seed/index.ts'
 import { createExecutor } from './plugins/tool-executor-native/index.ts'
@@ -134,8 +135,9 @@ async function createRuntime(userPresetPath?: string): Promise<Runtime> {
 
 async function interactive(runtime: Runtime): Promise<void> {
   const { deps } = runtime
-  process.stderr.write(`dsh · ${runtime.model} · tools: ${runtime.tools.join(', ') || '无'}\n`)
-  process.stderr.write('输入任务后回车；/exit 退出，/clear 清空上下文，/help 查看命令\n')
+  const today = new Date().toISOString().slice(0, 10)
+  process.stdout.write(renderHeader({ model: runtime.model, tools: runtime.tools.length, session: today, turns: 0 }) + '\n')
+  process.stdout.write(renderStatus(today, 0) + '\n')
 
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   let history: readonly ChatMessage[] = []
@@ -163,9 +165,11 @@ async function interactive(runtime: Runtime): Promise<void> {
         continue
       }
 
+      process.stdout.write(renderUser(task) + '\n')
       active = new AbortController()
       let streamed = false
       try {
+        process.stdout.write(renderAssistant() + '\n')
         const result = await runAgent(task, {
           ...deps,
           history,
@@ -181,6 +185,7 @@ async function interactive(runtime: Runtime): Promise<void> {
         history = result.messages
         if (streamed) process.stdout.write('\n')
         else process.stdout.write(`${result.answer}\n`)
+        process.stdout.write(renderStatus(today, Math.floor(history.length / 2) + 1) + '\n')
       } catch (error: unknown) {
         if (streamed) process.stdout.write('\n')
         process.stderr.write(`dsh: ${error instanceof Error ? error.message : String(error)}\n`)

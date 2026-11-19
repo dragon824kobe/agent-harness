@@ -6,9 +6,31 @@ export interface SeedConfig {
   readonly model: string
 }
 
+/** One function call requested by the model; `arguments` stays raw JSON text. */
+export interface ToolCall {
+  readonly id: string
+  readonly name: string
+  readonly arguments: string
+}
+
 export interface ChatMessage {
-  readonly role: 'system' | 'user' | 'assistant'
+  readonly role: 'system' | 'user' | 'assistant' | 'tool'
   readonly content: string
+  /** Set on `tool` messages to bind the result to the call it answers. */
+  readonly toolCallId?: string
+  /** Set on `assistant` messages that requested tools. */
+  readonly toolCalls?: readonly ToolCall[]
+}
+
+/** Model-facing tool declaration; `parameters` is a JSON Schema node. */
+export interface ChatTool {
+  readonly name: string
+  readonly description: string
+  readonly parameters: unknown
+}
+
+export interface ChatOptions {
+  readonly tools?: readonly ChatTool[]
 }
 
 export interface TokenUsage {
@@ -20,18 +42,69 @@ export interface TokenUsage {
 export interface SeedTurn {
   readonly text: string
   readonly reasoning: string
+  readonly toolCalls: readonly ToolCall[]
   readonly usage?: TokenUsage
+}
+
+interface WireToolCall {
+  index?: number
+  id?: string
+  function?: { name?: string; arguments?: string }
 }
 
 interface WireDelta {
   content?: string
   reasoning_content?: string
+  tool_calls?: WireToolCall[]
 }
 
 interface WireUsage {
   prompt_tokens?: number
   completion_tokens?: number
   total_tokens?: number
+}
+
+interface WireMessage {
+  role: ChatMessage['role']
+  content: string
+  tool_call_id?: string
+  tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }>
+}
+
+/** Serialize canonical messages into the Ark wire shape. */
+export function toWireMessages(messages: readonly ChatMessage[]): WireMessage[] {
+  return messages.map((message) => {
+    const wire: WireMessage = { role: message.role, content: message.content }
+    if (message.toolCallId !== undefined) wire.tool_call_id = message.toolCallId
+    if (message.toolCalls?.length) {
+      wire.tool_calls = message.toolCalls.map((call) => ({
+        id: call.id,
+        type: 'function',
+        function: { name: call.name, arguments: call.arguments },
+      }))
+    }
+    return wire
+  })
+}
+
+/** Streamed call arguments arrive as fragments keyed by `index`; fold them per slot. */
+export function collectToolCalls(frames: readonly WireDelta[]): ToolCall[] {
+  const slots = new Map<number, { id: string; name: string; arguments: string }>()
+  for (const frame of frames) {
+    for (const [position, chunk] of (frame.tool_calls ?? []).entries()) {
+      const index = chunk.index ?? position
+      const slot = slots.get(index) ?? { id: '', name: '', arguments: '' }
+      if (chunk.id) slot.id = chunk.id
+      if (chunk.function?.name) slot.name += chunk.function.name
+      if (chunk.function?.arguments) slot.arguments += chunk.function.arguments
+      slots.set(index, slot)
+    }
+  }
+  return [...slots].sort(([left], [right]) => left - right).map(([index, slot]) => ({
+    id: slot.id || `call_${index}`,
+    name: slot.name,
+    arguments: slot.arguments,
+  }))
 }
 
 /** Map provider-specific stream frames to one normalized turn. */
@@ -42,7 +115,7 @@ export function normalizeFrames(frames: readonly WireDelta[]): SeedTurn {
     if (typeof frame.content === 'string') text += frame.content
     if (typeof frame.reasoning_content === 'string') reasoning += frame.reasoning_content
   }
-  return { text, reasoning }
+  return { text, reasoning, toolCalls: collectToolCalls(frames) }
 }
 
 /** Ark reports usage on a trailing frame whose choices array is empty. */
@@ -63,7 +136,11 @@ export function readUsage(value: unknown): TokenUsage | undefined {
 export class SeedProvider {
   constructor(private readonly config: SeedConfig) {}
 
-  async chat(messages: readonly ChatMessage[], signal?: AbortSignal): Promise<SeedTurn> {
+  async chat(
+    messages: readonly ChatMessage[],
+    options: ChatOptions = {},
+    signal?: AbortSignal,
+  ): Promise<SeedTurn> {
     const response = await fetch(`${this.config.baseUrl}/chat/completions`, {
       method: 'POST',
       signal,
@@ -73,9 +150,12 @@ export class SeedProvider {
       },
       body: JSON.stringify({
         model: this.config.model,
-        messages,
+        messages: toWireMessages(messages),
         stream: true,
         stream_options: { include_usage: true },
+        ...options.tools?.length
+          ? { tools: options.tools.map((tool) => ({ type: 'function', function: tool })) }
+          : {},
       }),
     })
     if (!response.ok) {

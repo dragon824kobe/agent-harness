@@ -28,4 +28,6 @@ export interface SearchBackend {
 /** Options that alter presentation without changing the backend contract. */
 export interface SearchToolOptions {
   readonly includeSnippet?: boolean
+  /** Count used when the model omits one; bounds are still enforced. */
+  readonly defaultCount?: number
 }

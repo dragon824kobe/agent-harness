@@ -1,12 +1,14 @@
-/** dsh CLI: preset-driven tool invocation with compact trace output. @module */
+/** dsh CLI: preset-driven agent loop with DeepSeek tool calls and compact trace. @module */
+import { loadEnvFile } from 'node:process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureUserPreset } from './app/config.ts'
 import { mountPreset } from './app/preset.ts'
 import { planFromPreset } from './app/runtime.ts'
 import { renderTrace } from './app/tui/index.ts'
+import { BingSearchBackend } from './plugins/websearch/backends/bing.ts'
 import { createWebSearch } from './plugins/websearch/index.ts'
-import type { SearchResponse } from './plugins/websearch/types.ts'
+import { chat, configFromEnv } from './app/llm.ts'
 
 const HELP = `Usage: dsh [command] [options]
 
@@ -24,62 +26,83 @@ Options:
 Redirect final output to a file; progress and errors go to stderr.
 `
 
-/** Offline backend: exercises the full tool path without contacting a vendor. */
-function localBackend(query: string): SearchResponse {
-  const clean = query.replace(/\s+/g, ' ').trim()
-  return {
-    results: [
-      {
-        title: `${clean} - 本地演示结果`,
-        url: 'https://example.com/search?q=demo',
-        snippet: `这是 preset 驱动的 websearch 工具返回的离线样例，用于演示调用链。`,
-        source: 'local-demo',
+const WEBSEARCH_TOOL = {
+  type: 'function',
+  function: {
+    name: 'websearch',
+    description: 'Search the web for up-to-date information and return sources.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query.' },
+        count: { type: 'integer', minimum: 1, maximum: 10 },
       },
-    ],
-  }
-}
+      required: ['query'],
+    },
+  },
+} as const
 
 function parse(argv: readonly string[]) {
   if (argv.includes('--help') || argv.includes('-h')) return { kind: 'help' as const }
-  if (argv[0] === 'prompt') {
-    return { kind: 'prompt' as const, task: argv.slice(1).join(' ') }
-  }
+  if (argv[0] === 'prompt') return { kind: 'prompt' as const, task: argv.slice(1).join(' ') }
   return { kind: 'interactive' as const }
 }
 
+/** Run one agent turn: model decides tool use, tool runs, model summarizes. */
 export async function run(argv: readonly string[]): Promise<string> {
   const args = parse(argv)
   if (args.kind === 'help') return HELP
-  if (!args.task || !args.task.trim()) {
+  if (!args.task?.trim()) {
     process.stderr.write('dsh prompt requires a task\n')
     return ''
   }
 
   const here = dirname(fileURLToPath(import.meta.url))
-  const template = join(here, 'core/preset/default.yml')
-  const userPreset = await ensureUserPreset(template)
+  loadEnvFile(join(here, '..', '.env'))
+  const config = configFromEnv()
+  const userPreset = await ensureUserPreset(join(here, 'core/preset/default.yml'))
   const preset = await mountPreset(userPreset)
   const plan = planFromPreset(preset, join(here, 'app'))
 
+  const backend = new BingSearchBackend()
+  const websearch = createWebSearch(backend)
+  const count = 5
   const started = Date.now()
-  const plugin = preset.plugins.find((item: { id: string }) => item.id === 'web-search')
-  const count = Number(plugin?.config?.count ?? 10)
-  const websearch = createWebSearch({
-    name: 'deepseek',
-    async search(request) {
-      void request
-      return localBackend(args.task)
-    },
-  })
-  const out = await websearch.invoke({ query: args.task, count }, { includeSnippet: true })
-  const trace = renderTrace({
-    name: 'web-search',
-    args: { query: args.task, provider: plan.backend, count },
-    elapsedMs: Date.now() - started,
-    results: out.results.map((item: unknown) => JSON.stringify(item)),
-  })
 
-  return [`preset: ${preset.id} · tools: ${plan.tools.length}`, trace].join('\n')
+  const first = await chat(config, [
+    { role: 'system', content: 'You may call websearch when the task needs current information. Otherwise answer directly.' },
+    { role: 'user', content: args.task },
+  ], [WEBSEARCH_TOOL])
+
+  const lines = [`preset: ${preset.id} · tools: ${plan.tools.length} · model: ${config.model}`]
+  if (!first.toolCalls.length) return [...lines, first.content].join('\n')
+
+  let resultsText = ''
+  for (const call of first.toolCalls) {
+    if (call.name !== 'websearch') continue
+    const query = String(call.arguments.query ?? args.task)
+    const out = await websearch.invoke({ query, count }, { includeSnippet: true })
+    resultsText = JSON.stringify(out.results)
+    lines.push(renderTrace({
+      name: 'websearch',
+      args: { query, count },
+      elapsedMs: Date.now() - started,
+      results: out.results.map((item: unknown) => JSON.stringify(item)),
+    }))
+  }
+
+  const final = await chat(config, [
+    { role: 'system', content: 'Answer the user task briefly in Chinese using the search results. Cite source urls.' },
+    { role: 'user', content: args.task },
+    { role: 'assistant', content: '', tool_calls: first.toolCalls.map((call: { id: string; name: string; arguments: Record<string, unknown> }) => ({
+      id: call.id,
+      type: 'function',
+      function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+    })) },
+    { role: 'tool', tool_call_id: first.toolCalls[0].id, content: resultsText },
+  ])
+  lines.push('', final.content)
+  return lines.join('\n')
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\\/]/).pop() ?? '')) {

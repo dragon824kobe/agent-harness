@@ -8,7 +8,7 @@ import { ensureUserPreset } from './app/config.ts'
 import { readModelConfig, readSearchConfig } from './app/env.ts'
 import { mountPreset } from './app/preset.ts'
 import { renderTrace } from './app/tui/index.ts'
-import { renderHeader, renderUser, renderAssistant, renderStatus, renderPrompt } from './app/tui/chat.ts'
+import { runShell } from './app/tui/shell.ts'
 import type { Preset } from './core/preset/index.ts'
 import { SeedProvider, type ChatMessage, type ChatTool } from './plugins/providers/seed/index.ts'
 import { createExecutor } from './plugins/tool-executor-native/index.ts'
@@ -136,68 +136,23 @@ async function createRuntime(userPresetPath?: string): Promise<Runtime> {
 async function interactive(runtime: Runtime): Promise<void> {
   const { deps } = runtime
   const today = new Date().toISOString().slice(0, 10)
-  process.stdout.write(renderHeader({ model: runtime.model, tools: runtime.tools.length, session: today, turns: 0 }) + '\n')
-  process.stdout.write(renderStatus(today, 0) + '\n')
-
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
   let history: readonly ChatMessage[] = []
-  let active: AbortController | undefined
-  const onInterrupt = () => {
-    active?.abort()
-    process.stderr.write('\n')
-  }
-  process.on('SIGINT', onInterrupt)
-
-  try {
-    for (;;) {
-      const line = await rl.question('› ').catch(() => undefined)
-      if (line === undefined) return
-      const task = line.trim()
-      if (task === '') continue
-      if (task === '/exit' || task === '/quit') return
-      if (task === '/clear') {
-        history = []
-        process.stderr.write('上下文已清空\n')
-        continue
-      }
-      if (task === '/help') {
-        process.stderr.write('/exit 退出 · /clear 清空上下文 · Ctrl-C 中断当前任务\n')
-        continue
-      }
-
-      process.stdout.write(renderUser(task) + '\n')
-      active = new AbortController()
-      let streamed = false
-      try {
-        process.stdout.write(renderAssistant() + '\n')
-        const result = await runAgent(task, {
-          ...deps,
-          history,
-          signal: active.signal,
-          chat: (messages, tools, signal, onText) => {
-            const write = onText === undefined ? undefined : (delta: string) => {
-              streamed = true
-              process.stdout.write(delta)
-            }
-            return deps.chat(messages, tools, signal, write)
-          },
-        })
-        history = result.messages
-        if (streamed) process.stdout.write('\n')
-        else process.stdout.write(`${result.answer}\n`)
-        process.stdout.write(renderStatus(today, Math.floor(history.length / 2) + 1) + '\n')
-      } catch (error: unknown) {
-        if (streamed) process.stdout.write('\n')
-        process.stderr.write(`dsh: ${error instanceof Error ? error.message : String(error)}\n`)
-      } finally {
-        active = undefined
-      }
-    }
-  } finally {
-    process.off('SIGINT', onInterrupt)
-    rl.close()
-  }
+  await runShell({
+    model: runtime.model,
+    tools: runtime.tools.length,
+    session: today,
+    onLine: async (task: string) => {
+      const result = await runAgent(task, {
+        ...deps,
+        history,
+        chat: (messages, tools, signal) => deps.chat(messages, tools, signal),
+      })
+      history = result.messages
+      return result.answer.split(String.fromCharCode(10))
+    },
+  })
 }
+
 
 function parse(argv: readonly string[]) {
   if (argv.includes('--help') || argv.includes('-h')) return { kind: 'help' as const }

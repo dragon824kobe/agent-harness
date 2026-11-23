@@ -93,18 +93,26 @@ void test('参数不是 JSON 对象时记录错误', async () => {
   assert.match(String((records[0].result as { error: string }).error), /JSON/)
 })
 
-void test('超过步数上限抛错', async () => {
-  await assert.rejects(
-    runAgent('循环', {
-      maxSteps: 2,
-      chat: scripted([
-        { text: '', toolCalls: [call('c1', 'websearch', { query: 'a' })] },
-        { text: '', toolCalls: [call('c2', 'websearch', { query: 'b' })] },
-      ]),
-      execute: async () => ({ ok: true }),
-    }),
-    /exceeded 2 steps/,
-  )
+void test('超过步数上限时用最后一轮无工具请求收尾', async () => {
+  const toolsGiven: unknown[] = []
+  const seen: ChatMessage[][] = []
+  const chat = scripted([
+    { text: '', toolCalls: [call('c1', 'websearch', { query: 'a' })] },
+    { text: '', toolCalls: [call('c2', 'websearch', { query: 'b' })] },
+    { text: '仅根据已获得的结果作答。' },
+  ], seen)
+  const result = await runAgent('循环', {
+    maxSteps: 2,
+    chat: (messages, tools) => {
+      toolsGiven.push(tools.length)
+      return chat(messages)
+    },
+    tools: [{ name: 'websearch', description: '', parameters: {} }],
+    execute: async () => ({ ok: true }),
+  })
+  assert.equal(result.answer, '仅根据已获得的结果作答。')
+  assert.deepEqual(toolsGiven, [1, 1, 0])
+  assert.match(seen.at(-1)?.at(-1)?.content ?? '', /预算已用尽/)
 })
 
 void test('history 作为后续轮次的上下文', async () => {

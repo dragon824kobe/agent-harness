@@ -77,5 +77,13 @@ export async function runAgent(task: string, deps: AgentDeps): Promise<AgentResu
     }
   }
 
-  throw new Error(`agent exceeded ${maxSteps} steps without a final answer`)
+  // A spent tool budget still owes the user what was gathered, so one tool-free
+  // turn closes the answer instead of discarding the whole run.
+  messages.push({
+    role: 'user',
+    content: '工具调用预算已用尽。请只依据上面的检索结果作答，并说明哪些部分未能核实。',
+  })
+  const turn = await chat(messages, [], signal)
+  messages.push({ role: 'assistant', content: turn.text, toolCalls: turn.toolCalls })
+  return { answer: turn.text, messages, steps: maxSteps + 1 }
 }

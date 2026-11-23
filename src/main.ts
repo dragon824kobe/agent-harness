@@ -154,8 +154,8 @@ async function createRuntime(userPresetPath?: string): Promise<Runtime> {
     execute: (call, signal) => executor.execute(call, signal),
     tools: specs,
     system: systemPrompt(beijingToday()),
-    // Search then read a few sources; 12 steps leaves room for that without looping unbounded.
-    maxSteps: 12,
+    // Search, then read several sources; one broad question costs ~8 steps.
+    maxSteps: 20,
     onTool: writeTrace,
   }
   return { deps, model: model.model, tools: tools.map((tool) => tool.name) }

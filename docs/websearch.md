@@ -2,7 +2,7 @@
 
 状态：已实现，2026-11-16 课堂复刻。接口核对日期：2026-11-16。
 
-本文对齐产品需求和插件约定。目标是为 Agent 提供可追溯来源的网页搜索结果，先接入 DeepSeek，后续能替换为其他搜索服务。搜索负责发现候选来源；页面阅读、证据核验和因果分析分别由后续工具及 Agent 完成。
+本文对齐产品需求和插件约定。目标是为 Agent 提供可追溯来源的网页搜索结果，先接入 DeepSeek，后续能替换为其他搜索服务。搜索负责发现候选来源；页面正文由 `fetch` 工具读取；证据核验和因果分析由 Agent 完成。
 
 ## 1. 建议的职责边界
 
@@ -37,6 +37,10 @@ src/plugins/websearch/
     ├── bing.ts           # 无密钥 HTML 抓取，默认后端
     └── deepseek.ts       # 检索接口，需要 SEARCH_API_KEY
 
+src/plugins/fetch/
+├── index.ts              # fetch 工具规格与参数校验
+└── backends/http.ts      # 抓取与 HTML→纯文本归约
+
 tests/plugins/websearch/
 └── deepseek.spec.ts      # 参数校验、范围、去重与本地 HTTP 端口协议测试
 
@@ -47,6 +51,10 @@ docs/
 后端选择由 `SEARCH_PROVIDER` 决定：默认 `bing`，配置 `SEARCH_API_KEY` 后可切到 `deepseek`。新增后端时增加 `backends/<name>.ts` 并在 `src/app/env.ts` 的配置读取中登记，仅在某个后端确实需要独立配置时才新增子目录，不提前空洞化。
 
 天气类时效查询由独立工具 `weather`（`src/plugins/weather/`）承担：它走 wttr.in 返回结构化实况与预报，不需要密钥，与 `websearch` 一样由 preset 声明、按工具名调用。
+
+页面正文由独立工具 `fetch`（`src/plugins/fetch/`）承担：输入一个 http(s) 地址，输出页面标题与可读正文（上限 6000 字，超出标记 `truncated`）。它去掉脚本、样式与标签，把段落边界保留为换行，使模型读得动 changelog、release notes 和新闻正文。二者配合的顺序是 `websearch` 找候选、`fetch` 读具体来源。
+
+`includeSnippet` 默认开启：Bing 摘要开头常带 `6 小时之前`、`2024年8月9日` 这类时效前缀，是搜索层唯一可靠的时间信号。Bing 的 `qft`／`filters` 日期过滤参数在无 cookie 的抓取通道下被忽略，实测三组参数返回完全相同的结果，因此不提供时间范围参数。
 
 ## 3. 最小公共契约
 

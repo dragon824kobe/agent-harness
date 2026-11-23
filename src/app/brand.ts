@@ -1,6 +1,9 @@
-/** Product identity: one name shared by the command, the frame and the config dir. @module */
+/** Product identity: the command typed in the terminal is shorter than the displayed name. @module */
 
-/** Command name typed in the terminal and used as the message prefix. */
+/** Executable name: what the user types to start a session. */
+export const COMMAND = 'dragon'
+
+/** Displayed agent name, used by the header and message notes. */
 export const APP_NAME = 'daodaodragon'
 
 /** Compact uppercase form, used for message markers. */

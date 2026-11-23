@@ -1,10 +1,10 @@
-/** daodaodragon CLI: seed-backed agent loop with tools, traces on stderr. @module */
+/** dragon CLI: seed-backed agent loop with tools, traces on stderr. @module */
 import { loadEnvFile } from 'node:process'
 import { createInterface } from 'node:readline/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runAgent, type AgentDeps, type ToolRecord } from './app/agent.ts'
-import { APP_NAME } from './app/brand.ts'
+import { COMMAND } from './app/brand.ts'
 import { configPath, ensureUserPreset } from './app/config.ts'
 import { readModelConfig, readSearchConfig } from './app/env.ts'
 import { mountPreset } from './app/preset.ts'
@@ -20,7 +20,7 @@ import { BingSearchBackend } from './plugins/websearch/backends/bing.ts'
 import { defineWebSearch } from './plugins/websearch/tool-spec.ts'
 import type { SearchBackend } from './plugins/websearch/types.ts'
 
-const HELP = `Usage: ${APP_NAME} [command] [options]
+const HELP = `Usage: ${COMMAND} [command] [options]
 
 Commands:
   prompt <task>    Run one task, print the answer, then exit.
@@ -198,7 +198,7 @@ function parse(argv: readonly string[]) {
 export async function run(argv: readonly string[]): Promise<string> {
   const args = parse(argv)
   if (args.kind === 'help') return HELP
-  if (args.kind === 'prompt' && !args.task.trim()) throw new Error(`${APP_NAME} prompt 需要任务文本`)
+  if (args.kind === 'prompt' && !args.task.trim()) throw new Error(`${COMMAND} prompt 需要任务文本`)
 
   const runtime = await createRuntime(args.config)
   if (args.kind === 'interactive') {
@@ -214,7 +214,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\\/]/).p
     const output = await run(process.argv.slice(2))
     if (output) process.stdout.write(`${output}\n`)
   } catch (error: unknown) {
-    process.stderr.write(`${APP_NAME}: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`${COMMAND}: ${error instanceof Error ? error.message : String(error)}\n`)
     process.exitCode = 1
   }
 }

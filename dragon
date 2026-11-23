@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Launcher for the daodaodragon chat TUI. Resolves symlinks so it works from PATH,
+# Launcher for the dragon chat TUI. Resolves symlinks so it works from PATH,
 # and loads tsx by absolute path so the current directory does not matter.
 set -eu
 SELF=$(readlink -f -- "$0")

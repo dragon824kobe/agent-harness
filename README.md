@@ -10,7 +10,7 @@
 agent-harness/
 ├── AGENTS.md                     项目约定：文字、代码风格、依赖、测试、开发流程
 ├── CLAUDE.md -> AGENTS.md        供 Claude Code 读取同一份约定
-├── daodaodragon                  启动脚本：软链到 PATH 后全局可用
+├── dragon                        启动脚本：软链到 PATH 后，输入 dragon 即可打开
 ├── .env.example                  模型插件预留配置
 ├── docs/
 │   ├── cordis-tutorial.md        案例驱动的 Cordis 教程
@@ -34,8 +34,8 @@ agent-harness/
 ## 快速开始
 
 ```bash
-# 安装全局命令：之后任意目录输入 daodaodragon 即可打开聊天界面
-ln -sf /root/agent-harness/daodaodragon /usr/local/bin/daodaodragon
+# 安装全局命令：之后任意目录输入 dragon 即可打开聊天界面
+ln -sf /root/agent-harness/dragon /usr/local/bin/dragon
 
 # 依赖已随底座装好；此处仅列出等价命令
 pnpm install

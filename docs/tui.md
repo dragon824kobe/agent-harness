@@ -4,6 +4,8 @@
 
 界面采用聊天式布局：顶部一行标题与运行状态，正文按消息流排版，底部输入行与快捷键提示，不使用整框边框。
 
+启动命令是 `dragon`，界面标题与配置目录使用 agent 名 `daodaodragon`。两者分开：命令要短，名字可读。
+
 ## 0. 界面
 
 ```
@@ -36,11 +38,11 @@
 
 | 命令 | 用途 |
 | --- | --- |
-| `daodaodragon` | 进入交互式聊天，连续多轮对话。 |
-| `daodaodragon prompt "任务内容"` | 执行一次任务，输出答案后退出。 |
-| `daodaodragon prompt "整理官方公告" > report.md` | 将最终答案保存到文件；进度和错误写入 stderr。 |
-| `daodaodragon --help` | 查看命令说明。 |
-| `daodaodragon --config /path/config.yml` | 指定 preset 文件，替代 `~/.daodaodragon/agent.cordis.yml`。 |
+| `dragon` | 进入交互式聊天，连续多轮对话。 |
+| `dragon prompt "任务内容"` | 执行一次任务，输出答案后退出。 |
+| `dragon prompt "整理官方公告" > report.md` | 将最终答案保存到文件；进度和错误写入 stderr。 |
+| `dragon --help` | 查看命令说明。 |
+| `dragon --config /path/config.yml` | 指定 preset 文件，替代 `~/.daodaodragon/agent.cordis.yml`。 |
 
 交互模式内置命令：
 
@@ -61,14 +63,14 @@
 
 交互模式复用内存中的消息历史；每次 `prompt` 调用创建独立会话。会话暂不落盘，退出后无法恢复。
 
-可直接运行根目录脚本 `./daodaodragon`、`./daodaodragon --help` 或 `./daodaodragon prompt "任务"`。它使用项目本地 Node 和 tsx，不依赖 build。
+可直接运行根目录脚本 `./dragon`、`./dragon --help` 或 `./dragon prompt "任务"`。它使用项目本地 Node 和 tsx，不依赖 build。
 
-`pnpm daodaodragon` 通过 tsx 直接执行 `src/main.ts`，无需 build。
+`pnpm dragon` 通过 tsx 直接执行 `src/main.ts`，无需 build。
 
-把脚本软链到 PATH 后，任意目录输入 `daodaodragon` 即可打开聊天界面：
+把脚本软链到 PATH 后，任意目录输入 `dragon` 即可打开聊天界面：
 
 ```bash
-ln -sf /root/agent-harness/daodaodragon /usr/local/bin/daodaodragon
+ln -sf /root/agent-harness/dragon /usr/local/bin/dragon
 ```
 
 脚本用 `readlink -f` 解析自身路径，并按绝对路径加载 tsx，因此在任何工作目录下都能启动。

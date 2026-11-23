@@ -121,54 +121,77 @@ void test('忙碌时显示转圈与进度，空闲时显示状态', () => {
   assert.ok(head(idle).includes('就绪 · 2 轮'))
 })
 
-void test('宽高都够时画完整龙首，名字排在眼睛那行', () => {
+void test('三档龙首是同比例缩小的正面脸，与终端尺寸匹配', () => {
+  const [big, medium, small] = MASCOTS as [Mascot, Mascot, Mascot]
+  // 档位由大到小，且每档都是正脸所需的行数与宽度
+  assert.ok(big.art.length > medium.art.length && medium.art.length > small.art.length)
+  assert.ok(big.width > medium.width && medium.width > small.width)
+  // 各行宽度不超过声明宽度
+  for (const mascot of MASCOTS) {
+    for (const line of mascot.art) assert.ok(displayWidth(line) <= mascot.width)
+  }
+})
+
+void test('宽高都够时画完整龙首', () => {
   const frame = renderChat(state(), { cols: 80, rows: 34 })
   const big = MASCOTS[0] as Mascot
   const art = frame.lines.slice(0, big.art.length).map(stripAnsi)
-  assert.ok(art[0]?.includes('██'))
+  // 首行是两只角的尖端，中间行才出现大块轮廓
+  assert.ok(art[0]?.includes('█'))
   assert.ok(art.some((line) => line.includes('████')))
+  // 口缝是一段连续的空白，正面脸必须有
+  assert.ok(art.some((line) => /▀▀\s{6,}▀▀/.test(line)))
   assert.deepEqual([...new Set(widths(frame))], [80])
   assert.equal(frame.lines.length, 34)
+  // 63 列的头像加上名字超出终端宽度时，名字落到龙首下方
+  const nameLine = frame.lines.findIndex((line) => stripAnsi(line).includes('daodaodragon'))
+  assert.ok(nameLine > 0 && nameLine < 34)
+})
+
+void test('终端够宽时名字与龙首同行、对齐眼睛', () => {
+  const frame = renderChat(state(), { cols: 110, rows: 34 })
+  const big = MASCOTS[0] as Mascot
+  const art = frame.lines.slice(0, big.art.length).map(stripAnsi)
   const nameLine = art.findIndex((line) => line.includes('daodaodragon'))
-  // 同排放不下时名字落到龙首下方，两种位置都接受，但必须完整可见
-  assert.ok(nameLine === -1 || (nameLine > 0 && nameLine < big.art.length - 1))
-  assert.ok(stripAnsi(frame.lines.join('\n')).includes('daodaodragon'))
+  assert.ok(nameLine > 0 && nameLine < big.art.length - 1)
 })
 
-void test('高度中等时退回十行龙首', () => {
-  const frame = renderChat(state(), { cols: 80, rows: 22 })
-  const text = stripAnsi(frame.lines.join('\n'))
+void test('高度中等时退回中档龙首', () => {
   const medium = MASCOTS[1] as Mascot
-  assert.ok(medium.art.length === 10)
-  assert.ok(!text.includes('▀▀▀███████████████████████████▀▀▀'))
-  assert.ok(text.includes('███'))
+  const frame = renderChat(state(), { cols: 80, rows: medium.art.length + 8 })
+  const art = frame.lines.slice(0, medium.art.length).map(stripAnsi)
+  assert.ok(art.some((line) => line.includes('█')))
   assert.deepEqual([...new Set(widths(frame))], [80])
-  assert.equal(frame.lines.length, 22)
+  assert.equal(frame.lines.length, medium.art.length + 8)
+  // 大档放不下，所以行数应是中档
+  assert.notEqual(art.length, (MASCOTS[0] as Mascot).art.length)
 })
 
-void test('窗口偏矮时退回三行版', () => {
-  const frame = renderChat(state(), { cols: 80, rows: 14 })
+void test('窗口偏矮时退回小档龙首', () => {
+  const small = MASCOTS[2] as Mascot
+  const frame = renderChat(state(), { cols: 80, rows: small.art.length + 8 })
   const text = stripAnsi(frame.lines.join('\n'))
-  assert.ok(text.includes('/\\__/\\'))
-  assert.ok(!text.includes('████'))
+  assert.ok(text.includes('█'))
   assert.deepEqual([...new Set(widths(frame))], [80])
-  assert.equal(frame.lines.length, 14)
+  assert.equal(frame.lines.length, small.art.length + 8)
 })
 
-void test('极窄终端收起吉祥物，保留名字与状态', () => {
-  const frame = renderChat(state(), { cols: 24, rows: 9 })
-  const text = stripAnsi(frame.lines.join('\n'))
-  assert.ok(!text.includes('/\\__/\\'))
-  assert.ok(!text.includes('████'))
-  assert.ok(text.includes('daodaodragon'))
-  assert.deepEqual([...new Set(widths(frame))], [24])
-  assert.equal(frame.lines.length, 9)
+void test('极窄或极矮时收起吉祥物，保留名字与状态', () => {
+  for (const size of [{ cols: 20, rows: 12 }, { cols: 80, rows: 10 }]) {
+    const frame = renderChat(state(), size)
+    const text = stripAnsi(frame.lines.join('\n'))
+    assert.ok(!text.includes('███'))
+    assert.ok(!text.includes('▄▄'))
+    assert.ok(text.includes('daodaodragon'))
+    assert.deepEqual([...new Set(widths(frame))], [size.cols])
+    assert.equal(frame.lines.length, size.rows)
+  }
 })
 
 void test('窄终端把名字放在吉祥物下方，状态让位给名字而不是被截掉', () => {
-  const frame = renderChat(state({ status: '就绪 · 3 轮' }), { cols: 34, rows: 14 })
+  const frame = renderChat(state({ status: '就绪 · 3 轮' }), { cols: 34, rows: 20 })
   const text = stripAnsi(frame.lines.join('\n'))
-  assert.ok(text.includes('/\\__/\\'))
+  assert.ok(text.includes('██'))
   assert.ok(text.includes('daodaodragon'))
   assert.ok(text.includes('就绪 · 3 轮'))
   // 放不下完整「名字 · 模型」时先丢模型

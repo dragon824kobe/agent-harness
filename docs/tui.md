@@ -85,7 +85,30 @@
 
 两种执行模式使用同一套 Agent、模型配置和工具：`runAgent` 依次执行「模型请求 → 工具调用 → 结果回填」，直到模型不再请求工具或达到步数上限。模型经 seed 适配器（火山方舟兼容接口）流式返回；工具由 preset 决定，默认启用 `websearch`、`fetch` 与 `weather`。
 
-交互模式复用内存中的消息历史；每次 `prompt` 调用创建独立会话。会话暂不落盘，退出后无法恢复。
+交互模式复用内存中的消息历史；每次 `prompt` 调用创建独立会话。会话暂不落盘。`/exit` 退出即销毁；用 `Ctrl-b d` 挂起则进程保留，下次 `dragon` 接回同一段对话。
+
+## 3. 独立窗口
+
+服务器是无图形界面的 KVM 虚拟机（无 `DISPLAY`、无 X server、未装任何 GUI 终端），真 GUI 窗口不可行。因此交互模式放进独立的 tmux 会话：它有自己的一行状态栏作为窗口外框，和 shell 互不干扰。
+
+```
+◆ daodaodragon                        Ctrl-b d 挂起 · 输入 dragon 回来
+     ▄▄      ▄▄
+    ████████████
+   ████▀▀██████▀▀████
+   daodaodragon · deepseek-chat                        ● 就绪
+```
+
+启动脚本的行为：
+
+| 情况 | 行为 |
+| --- | --- |
+| 无参数（交互） | 建/接 tmux 会话 `daodaodragon`，沿用当前工作目录 |
+| 已在 tmux 内 | 直接运行，不套第二层 |
+| 未装 tmux | 退回当前终端运行 |
+| `prompt`、`--help`、`-h`、`--version` | 在当前终端直连，不占窗口 |
+
+会话选项在创建时写入：状态栏配色与左右文案、`mouse on`（滚轮透传给程序）、`history-limit 20000`、`terminal-features ,*:RGB`（保住 24 位色，否则回落到 256 色导致强调色偏移）。
 
 可直接运行根目录脚本 `./dragon`、`./dragon --help` 或 `./dragon prompt "任务"`。它使用项目本地 Node 和 tsx，不依赖 build。
 

@@ -1,9 +1,49 @@
 #!/usr/bin/env sh
-# Launcher for the dragon chat TUI. Resolves symlinks so it works from PATH,
-# and loads tsx by absolute path so the current directory does not matter.
+# Launcher for the dragon chat TUI.
+#
+# Interactive chat opens inside its own tmux session, so the agent occupies a
+# window of its own instead of mixing with the shell: detach with `Ctrl-b d`,
+# come back with `dragon`. One-shot commands run in the current terminal.
 set -eu
 SELF=$(readlink -f -- "$0")
 ROOT=$(CDPATH= cd -- "$(dirname -- "$SELF")" && pwd)
-exec "$ROOT/.local/node/bin/node" \
-  --import "file://$ROOT/.local/node_modules/tsx/dist/loader.mjs" \
-  "$ROOT/src/main.ts" "$@"
+SESSION=daodaodragon
+
+run_direct() {
+  exec "$ROOT/.local/node/bin/node" \
+    --import "file://$ROOT/.local/node_modules/tsx/dist/loader.mjs" \
+    "$ROOT/src/main.ts" "$@"
+}
+
+# `prompt`, `--help` and friends print and exit; they must not take over a window.
+for arg in "$@"; do
+  case "$arg" in
+    prompt | --help | -h | --version) run_direct "$@" ;;
+  esac
+done
+
+# Already inside tmux, or tmux is missing: run in whatever terminal we have.
+if [ -n "${TMUX:-}" ] || ! command -v tmux >/dev/null 2>&1; then
+  run_direct "$@"
+fi
+
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+  exec tmux attach-session -t "$SESSION"
+fi
+
+# Fresh session in the current directory, so file paths in answers still work.
+tmux new-session -d -s "$SESSION" -c "$PWD" "$SELF" "$@"
+
+# The status bar is the window's chrome: product name left, the way out right.
+tmux set-option -t "$SESSION" status-style 'bg=colour236,fg=colour250'
+tmux set-option -t "$SESSION" status-left ' #[fg=colour75,bold]◆ daodaodragon '
+tmux set-option -t "$SESSION" status-right ' #[fg=colour244]Ctrl-b d 挂起 · 输入 dragon 回来 '
+tmux set-option -t "$SESSION" status-left-length 30
+tmux set-option -t "$SESSION" status-right-length 48
+tmux set-option -t "$SESSION" mouse on
+tmux set-option -t "$SESSION" history-limit 20000
+# The frame draws 24-bit colour; without this tmux falls back to 256 and the
+# accent shifts.
+tmux set-option -as terminal-features ',*:RGB' 2>/dev/null || true
+
+exec tmux attach-session -t "$SESSION"

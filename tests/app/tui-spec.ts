@@ -10,7 +10,7 @@ import {
   wrapText,
   type FrameState,
 } from '../../src/app/tui/screen.ts'
-import { measure } from '../../src/app/tui/shell.ts'
+import { measure, wheelStep } from '../../src/app/tui/shell.ts'
 import { MASCOTS, type Mascot } from '../../src/app/brand.ts'
 import { stripAnsi } from './helpers.ts'
 
@@ -237,4 +237,52 @@ void test('measure 预留一列并夹紧范围', () => {
   assert.deepEqual(measure(200, 50), { cols: 96, rows: 50 })
   assert.deepEqual(measure(40, 20), { cols: 39, rows: 20 })
   assert.deepEqual(measure(4, 2), { cols: 24, rows: 8 })
+})
+
+void test('滚轮码只认竖直方向', () => {
+  assert.equal(wheelStep(64), 3)
+  assert.equal(wheelStep(65), -3)
+  // 修饰键（Shift/Alt/Ctrl）不影响方向
+  assert.equal(wheelStep(64 + 4), 3)
+  assert.equal(wheelStep(65 + 16), -3)
+  // 横向滚轮、普通点击、拖拽都不滚动
+  for (const code of [66, 67, 0, 1, 2, 32, 35]) assert.equal(wheelStep(code), undefined)
+})
+
+void test('滚动值被夹在有效范围内并回报', () => {
+  const history = Array.from({ length: 60 }, (_, i) => ({ role: 'assistant' as const, text: `第 ${i} 行` }))
+  const bottom = renderChat(state({ history }), { cols: 40, rows: 14 })
+  assert.equal(bottom.scroll, 0)
+  assert.ok(bottom.maxScroll > 0)
+
+  const top = renderChat(state({ history, scroll: 10_000 }), { cols: 40, rows: 14 })
+  assert.equal(top.scroll, top.maxScroll)
+
+  const negative = renderChat(state({ history, scroll: -5 }), { cols: 40, rows: 14 })
+  assert.equal(negative.scroll, 0)
+})
+
+void test('内容溢满时出现滚动条，放得下时不出现', () => {
+  const long = Array.from({ length: 60 }, (_, i) => ({ role: 'assistant' as const, text: `第 ${i} 行` }))
+  const overflowing = renderChat(state({ history: long }), { cols: 40, rows: 14 })
+  assert.ok(overflowing.lines.some((line) => line.includes('█\x1b[0m')))
+  assert.deepEqual([...new Set(widths(overflowing))], [40])
+
+  const fitting = renderChat(state({ history: [{ role: 'assistant', text: '一行' }] }), {
+    cols: 40,
+    rows: 14,
+  })
+  assert.ok(!fitting.lines.join('\n').includes('\x1b[38;2;138;140;152m│'))
+})
+
+void test('滚动条滑块随上翻位置移动', () => {
+  const history = Array.from({ length: 60 }, (_, i) => ({ role: 'assistant' as const, text: `第 ${i} 行` }))
+  const thumbRow = (scroll: number) => {
+    const frame = renderChat(state({ history, scroll }), { cols: 40, rows: 16 })
+    const index = frame.lines.findIndex((line) => line.endsWith('\x1b[38;2;77;107;254m█\x1b[0m'))
+    return index
+  }
+  const atBottom = thumbRow(0)
+  const atTop = thumbRow(10_000)
+  assert.ok(atTop < atBottom, `上翻后滑块应上移：top=${atTop} bottom=${atBottom}`)
 })

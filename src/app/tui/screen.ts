@@ -161,6 +161,10 @@ export interface Frame {
   readonly lines: readonly string[]
   /** 1-indexed terminal position of the caret. */
   readonly caret: { readonly row: number; readonly col: number }
+  /** Scroll actually applied after clamping; the caller keeps its state in this range. */
+  readonly scroll: number
+  /** Largest useful scroll value; zero when everything already fits. */
+  readonly maxScroll: number
 }
 
 /** Leading columns before the message text, and before the user's accent bar. */
@@ -243,12 +247,12 @@ function inputRow(state: FrameState, cols: number): { text: string; caret: numbe
   return { text: `${INDENT}${ACCENT}›${RESET} ${tail(state.input, room)}`, caret }
 }
 
-function hintRow(state: FrameState, cols: number): string {
-  const text = state.busy
-    ? `${DIM}生成中… · PgUp 翻看 · Ctrl-C 中断${RESET}`
-    : state.scroll > 0
-      ? `${DIM}↓ 已上翻 ${state.scroll} 行 · PgDn 回到底部${RESET}`
-      : `${DIM}Enter 发送 · PgUp 翻看 · /help 命令 · /exit 退出${RESET}`
+function hintRow(busy: boolean, scroll: number, cols: number): string {
+  const text = busy
+    ? `${DIM}生成中… · 滚轮翻看 · Ctrl-C 中断${RESET}`
+    : scroll > 0
+      ? `${DIM}↑ 已上翻 ${scroll} 行 · 滚轮或 End 回到底部${RESET}`
+      : `${DIM}Enter 发送 · 滚轮/PgUp 翻看 · /help 命令 · /exit 退出${RESET}`
   return fill(`${INDENT}${INDENT}${truncate(text, cols - 4)}`, cols)
 }
 
@@ -268,21 +272,47 @@ export function renderChat(state: FrameState, size: FrameSize): Frame {
   for (const line of state.history) body.push(...messageLines(line, width))
   if (state.live !== '') body.push(...messageLines({ role: 'assistant', text: state.live }, width))
 
-  const scroll = Math.min(state.scroll, Math.max(0, body.length - bodyRows))
+  const maxScroll = Math.max(0, body.length - bodyRows)
+  const scroll = Math.min(Math.max(0, state.scroll), maxScroll)
   const from = Math.max(0, body.length - bodyRows - scroll)
   const visible = body.slice(from, from + bodyRows)
+
+  // A thin scrollbar appears only while the conversation overflows the window.
+  const bar = maxScroll > 0
+  const bodyWidth = bar ? cols - 1 : cols
+  const thumb = bar ? thumbRange(bodyRows, body.length, from) : undefined
+  const cell = (index: number) => {
+    if (thumb === undefined) return ''
+    const on = index >= thumb.start && index < thumb.start + thumb.size
+    return on ? `${ACCENT}█${RESET}` : `${DIM}│${RESET}`
+  }
 
   const input = inputRow(state, cols)
   const lines: string[] = [
     ...head,
     fill(`${DIM}${'─'.repeat(cols)}${RESET}`, cols),
   ]
-  for (const line of visible) lines.push(fill(line, cols))
-  for (let i = visible.length; i < bodyRows; i += 1) lines.push(' '.repeat(cols))
+  for (let i = 0; i < bodyRows; i += 1) {
+    const line = visible[i]
+    lines.push((line === undefined ? ' '.repeat(bodyWidth) : fill(line, bodyWidth)) + cell(i))
+  }
   lines.push(fill(`${DIM}${'─'.repeat(cols)}${RESET}`, cols))
   lines.push(fill(input.text, cols))
-  lines.push(hintRow(state, cols))
+  lines.push(hintRow(state.busy, scroll, cols))
 
   // The caret stays visible while the answer streams, so typing never feels blind.
-  return { lines, caret: { row: rows - 1, col: Math.min(input.caret, cols - 1) } }
+  return {
+    lines,
+    caret: { row: rows - 1, col: Math.min(input.caret, cols - 1) },
+    scroll,
+    maxScroll,
+  }
+}
+
+/** Thumb geometry for a scrollbar `rows` tall, showing `rows` of `total`. */
+function thumbRange(rows: number, total: number, from: number) {
+  const size = Math.max(1, Math.min(rows, Math.round((rows * rows) / Math.max(total, 1))))
+  const travel = rows - size
+  const scrollable = Math.max(1, total - rows)
+  return { size, start: Math.round((from / scrollable) * travel) }
 }

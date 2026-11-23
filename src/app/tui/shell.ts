@@ -5,6 +5,9 @@ import { renderChat, type ChatLine, type FrameSize } from './screen.ts'
 
 const ALT_ON = '\x1b[?1049h'
 const ALT_OFF = '\x1b[?1049l'
+/** Ask the terminal to report the wheel; without this it scrolls its own buffer. */
+const MOUSE_ON = '\x1b[?1000h\x1b[?1006h'
+const MOUSE_OFF = '\x1b[?1000l\x1b[?1006l'
 const HOME = '\x1b[H'
 const ERASE_TO_END = '\x1b[K'
 const ERASE_BELOW = '\x1b[J'
@@ -19,6 +22,12 @@ const FRAME_MS = 33
 
 const PAGE_UP = '\x1b[5~'
 const PAGE_DN = '\x1b[6~'
+/** End of the transcript: VT `End`, application-mode `End`, and Ctrl-E. */
+const BOTTOM_KEYS = ['\x1b[4~', '\x1bOF', '\x1b[F', '\x05']
+/** One wheel notch moves this many body lines. */
+const WHEEL_LINES = 3
+/** SGR mouse report: button, column, row, then `M` press or `m` release. */
+const MOUSE_REPORT = /\x1b\[<(\d+);\d+;\d+[Mm]/g
 /** Arrows, function keys and other sequences the input line does not act on. */
 const CONTROL = /\x1b\[[0-9;?]*[A-Za-z~]|\x1b[^[]/g
 
@@ -34,6 +43,19 @@ export interface ShellOptions {
   readonly tools: number
   readonly session: string
   readonly onLine: (task: string, context: LineContext) => Promise<readonly string[]>
+}
+
+/**
+ * Lines to scroll for one SGR mouse button code, or `undefined` when the report
+ * is not a vertical wheel event. Button bits: 64 marks the wheel, the low two
+ * bits give the direction (0 up, 1 down, 2 left, 3 right).
+ */
+export function wheelStep(button: number): number | undefined {
+  if ((button & 64) === 0) return undefined
+  const direction = button & 3
+  if (direction === 0) return WHEEL_LINES
+  if (direction === 1) return -WHEEL_LINES
+  return undefined
 }
 
 /** Fit the frame to the terminal, reserving one column against auto-wrap. */
@@ -84,6 +106,8 @@ export async function runShell(options: ShellOptions): Promise<void> {
 
   const draw = () => {
     const rendered = frame()
+    // Clamp here so the stored scroll cannot drift past the content.
+    scroll = rendered.scroll
     let out = HOME
     rendered.lines.forEach((line, index) => {
       out += line + ERASE_TO_END
@@ -157,22 +181,38 @@ export async function runShell(options: ShellOptions): Promise<void> {
 
   stdin.setRawMode(true)
   stdin.resume()
-  stdout.write(ALT_ON + HIDE_CURSOR)
+  stdout.write(ALT_ON + MOUSE_ON + HIDE_CURSOR)
 
   const cleanup = () => {
     if (ticker !== undefined) clearInterval(ticker)
     stdin.removeListener('data', onData)
     stdout.removeListener('resize', onResize)
     if (stdin.isTTY) stdin.setRawMode(false)
-    stdout.write(SHOW_CURSOR + ALT_OFF)
+    stdout.write(MOUSE_OFF + SHOW_CURSOR + ALT_OFF)
   }
 
   const page = Math.max(3, Math.floor((size.rows - 5) / 2))
+
+  /**
+   * Consume every mouse report: wheel events scroll, the rest are dropped so a
+   * click never leaks escape bytes into the input line.
+   */
+  const handleMouse = (chunk: string): string =>
+    chunk.replace(MOUSE_REPORT, (_report, code: string) => {
+      const step = wheelStep(Number(code))
+      if (step !== undefined) {
+        scroll = Math.max(0, scroll + step)
+        draw()
+      }
+      return ''
+    })
+
   const onData = async (raw: Buffer) => {
-    const chunk = raw.toString('utf8')
+    const chunk = handleMouse(raw.toString('utf8'))
     if (chunk.includes('\x03')) { cleanup(); process.exit(0) }
     if (chunk.includes(PAGE_UP)) { scroll += page; draw(); return }
     if (chunk.includes(PAGE_DN)) { scroll = Math.max(0, scroll - page); draw(); return }
+    if (BOTTOM_KEYS.some((key) => chunk.includes(key))) { scroll = 0; draw(); return }
 
     for (const ch of chunk.replace(CONTROL, '')) {
       if (ch === '\r' || ch === '\n') {
@@ -181,7 +221,9 @@ export async function runShell(options: ShellOptions): Promise<void> {
         if (task === '/exit' || task === '/quit') { cleanup(); return }
         if (task === '/clear') { history.length = 0; scroll = 0; draw(); continue }
         if (task === '/help') {
-          say('命令：/help 帮助 · /clear 清屏 · /exit 退出 · PgUp/PgDn 翻看', 'note')
+          say('命令：/help 帮助 · /clear 清屏 · /exit 退出', 'note')
+          say('翻看：滚轮、PgUp/PgDn 上下翻页，End 或 Ctrl-E 回到底部', 'note')
+          say('选择文字：按住 Shift 再用鼠标拖选，滚轮被程序接管', 'note')
           push({ role: 'note', text: '' })
           draw()
           continue

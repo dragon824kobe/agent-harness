@@ -12,33 +12,68 @@ export const APP_MARK = APP_NAME.toUpperCase()
 /** Letter-spaced title used by the frame when the terminal is wide enough. */
 export const APP_TITLE = APP_MARK.split('').join(' ')
 
+export interface Mascot {
+  /** Rows of the drawing; every row is padded to {@link width} when rendered. */
+  readonly art: readonly string[]
+  /** Columns the drawing occupies. */
+  readonly width: number
+}
+
 /**
- * Full dragon head: horns, eyes and a toothed jaw, shaded with half blocks so the
- * curves read at small sizes. Drawn as a front-on face; the renderer pads every
- * line to {@link MASCOT_WIDTH} and puts the name beside the eyes.
+ * A dragon head drawn at three sizes. The renderer picks the largest one that
+ * fits both the window width and the height budget, so the header never crowds
+ * out the conversation.
+ *
+ * The full head is a filled silhouette with the eye sockets and the mouth cut
+ * out of it; shading is intentionally flat so the shape stays legible in a
+ * terminal font.
  */
-export const MASCOT: readonly string[] = [
-  '   ▄▄                 ▄▄',
-  '  ███▄               ▄████',
-  '  ▀████▄▄▄▄▄▄▄▄▄▄▄▄▄█████▀',
-  '   ▀█████████████████████▄',
-  '  ▄█████▄▄▄█▀▀█▄▄▄█▀▀█▄▄█████▄',
-  ' ▄███▀▀  ▄████▄  ▄████▄  ▀▀████▄',
-  ' ███     ▀████▀  ▀████▀     ████',
-  ' ██▀      ▀▀▀▀▀  ▀▀▀▀▀      ████',
-  ' ▀██▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄███▀',
-  '   ▀▀█████████████████████████▀▀',
+export const MASCOTS: readonly Mascot[] = [
+  {
+    width: 61,
+    art: [
+      '██                                                         ██',
+      '███▄                                                     ▄███',
+      '▀████▄▄                                               ▄▄████▀',
+      ' ▀███████▄▄▄                                     ▄▄▄███████▀',
+      '   ▀███████████▄▄                           ▄▄███████████▀',
+      '     ▀███████████▄            ▄            ▄███████████▀',
+      '       ▀▀█████████▄▄▄███████████████████▄▄▄█████████▀▀',
+      '          ▀▀█████████████████████████████████████▀▀',
+      '         ▄▄██▀▀   ▄   ▀▀█████████████▀▀   ▄   ▀▀██▄▄',
+      '       ▄████     ███     ███████████     ███     ████▄',
+      '      █████▄     ███     ▄█████████▄     ███     ▄█████',
+      '     ███████▄    ▀█▀    ▄███████████▄    ▀█▀    ▄███████',
+      '    ▄██████████▄▄▄▄▄▄▄█████████████████▄▄▄▄▄▄▄██████████▄',
+      '     ███████████████████████████████████████████████████',
+      '     ▀██████████                             ██████████▀',
+      '      ▀████████████████▄▄▄█████████▄▄▄████████████████▀',
+      '        ▀███████████████████████████████████████████▀',
+      '           ▀█████████████████████████████████████▀',
+      '              ▀▀▀███████████████████████████▀▀▀',
+    ],
+  },
+  {
+    width: 33,
+    art: [
+      '   ▄▄                 ▄▄',
+      '  ███▄               ▄████',
+      '  ▀████▄▄▄▄▄▄▄▄▄▄▄▄▄█████▀',
+      '   ▀█████████████████████▄',
+      '  ▄█████▄▄▄█▀▀█▄▄▄█▀▀█▄▄█████▄',
+      ' ▄███▀▀  ▄████▄  ▄████▄  ▀▀████▄',
+      ' ███     ▀████▀  ▀████▀     ████',
+      ' ██▀      ▀▀▀▀▀  ▀▀▀▀▀      ████',
+      ' ▀██▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄███▀',
+      '   ▀▀█████████████████████████▀▀',
+    ],
+  },
+  {
+    width: 10,
+    art: [
+      '   /\\__/\\',
+      '  ( o  o )',
+      '   \\_^^_/',
+    ],
+  },
 ]
-
-/** Same gesture at three lines, for windows too short to give the head its room. */
-export const MASCOT_COMPACT: readonly string[] = [
-  '   /\\__/\\',
-  '  ( o  o )',
-  '   \\_^^_/',
-]
-
-/** Widest mascot line; the header reserves this many columns plus a gap. */
-export const MASCOT_WIDTH = Math.max(
-  ...MASCOT.map((line) => line.length),
-  ...MASCOT_COMPACT.map((line) => line.length),
-)

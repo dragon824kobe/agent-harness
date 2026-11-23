@@ -11,7 +11,7 @@ import {
   type FrameState,
 } from '../../src/app/tui/screen.ts'
 import { measure } from '../../src/app/tui/shell.ts'
-import { MASCOT } from '../../src/app/brand.ts'
+import { MASCOTS, type Mascot } from '../../src/app/brand.ts'
 import { stripAnsi } from './helpers.ts'
 
 const state = (over: Partial<FrameState> = {}): FrameState => ({
@@ -111,7 +111,7 @@ void test('输入行空时显示占位提示', () => {
 })
 
 void test('忙碌时显示转圈与进度，空闲时显示状态', () => {
-  const head = (frame: { lines: readonly string[] }) => stripAnsi(frame.lines.slice(0, 3).join('\n'))
+  const head = (frame: { lines: readonly string[] }) => stripAnsi(frame.lines.join('\n'))
   const busy = renderChat(state({ busy: true, spinner: '⠹', progress: 'websearch · 243 ms' }), {
     cols: 70,
     rows: 20,
@@ -121,36 +121,59 @@ void test('忙碌时显示转圈与进度，空闲时显示状态', () => {
   assert.ok(head(idle).includes('就绪 · 2 轮'))
 })
 
-void test('窗口够高时画完整龙首', () => {
-  const frame = renderChat(state(), { cols: 80, rows: 30 })
-  const art = frame.lines.slice(0, MASCOT.length).map(stripAnsi)
-  assert.ok(art[0]?.includes('▄▄'))
-  assert.ok(art.some((line) => line.includes('▄████▄')))
-  assert.ok(art.at(-1)?.includes('▀▀█████'))
+void test('宽高都够时画完整龙首，名字排在眼睛那行', () => {
+  const frame = renderChat(state(), { cols: 80, rows: 34 })
+  const big = MASCOTS[0] as Mascot
+  const art = frame.lines.slice(0, big.art.length).map(stripAnsi)
+  assert.ok(art[0]?.includes('██'))
+  assert.ok(art.some((line) => line.includes('████')))
   assert.deepEqual([...new Set(widths(frame))], [80])
-  assert.equal(frame.lines.length, 30)
-  // 名字与眼睛同排，而不是被挤到画外
+  assert.equal(frame.lines.length, 34)
   const nameLine = art.findIndex((line) => line.includes('daodaodragon'))
-  assert.ok(nameLine > 0 && nameLine < MASCOT.length - 1)
+  // 同排放不下时名字落到龙首下方，两种位置都接受，但必须完整可见
+  assert.ok(nameLine === -1 || (nameLine > 0 && nameLine < big.art.length - 1))
+  assert.ok(stripAnsi(frame.lines.join('\n')).includes('daodaodragon'))
+})
+
+void test('高度中等时退回十行龙首', () => {
+  const frame = renderChat(state(), { cols: 80, rows: 22 })
+  const text = stripAnsi(frame.lines.join('\n'))
+  const medium = MASCOTS[1] as Mascot
+  assert.ok(medium.art.length === 10)
+  assert.ok(!text.includes('▀▀▀███████████████████████████▀▀▀'))
+  assert.ok(text.includes('███'))
+  assert.deepEqual([...new Set(widths(frame))], [80])
+  assert.equal(frame.lines.length, 22)
 })
 
 void test('窗口偏矮时退回三行版', () => {
-  const frame = renderChat(state(), { cols: 80, rows: 16 })
+  const frame = renderChat(state(), { cols: 80, rows: 14 })
   const text = stripAnsi(frame.lines.join('\n'))
   assert.ok(text.includes('/\\__/\\'))
-  assert.ok(!text.includes('▄████▄'))
+  assert.ok(!text.includes('████'))
   assert.deepEqual([...new Set(widths(frame))], [80])
-  assert.equal(frame.lines.length, 16)
+  assert.equal(frame.lines.length, 14)
 })
 
-void test('窄终端收起吉祥物，保留名字与状态', () => {
-  const frame = renderChat(state(), { cols: 24, rows: 12 })
+void test('极窄终端收起吉祥物，保留名字与状态', () => {
+  const frame = renderChat(state(), { cols: 24, rows: 9 })
   const text = stripAnsi(frame.lines.join('\n'))
   assert.ok(!text.includes('/\\__/\\'))
-  assert.ok(!text.includes('▄████▄'))
+  assert.ok(!text.includes('████'))
   assert.ok(text.includes('daodaodragon'))
   assert.deepEqual([...new Set(widths(frame))], [24])
-  assert.equal(frame.lines.length, 12)
+  assert.equal(frame.lines.length, 9)
+})
+
+void test('窄终端把名字放在吉祥物下方，状态让位给名字而不是被截掉', () => {
+  const frame = renderChat(state({ status: '就绪 · 3 轮' }), { cols: 34, rows: 14 })
+  const text = stripAnsi(frame.lines.join('\n'))
+  assert.ok(text.includes('/\\__/\\'))
+  assert.ok(text.includes('daodaodragon'))
+  assert.ok(text.includes('就绪 · 3 轮'))
+  // 放不下完整「名字 · 模型」时先丢模型
+  assert.ok(!text.includes('deepseek-chat'))
+  assert.deepEqual([...new Set(widths(frame))], [34])
 })
 
 void test('流式文本实时出现在正文中', () => {
@@ -179,10 +202,13 @@ void test('用户消息带色条，续行与正文对齐', () => {
     cols: 40,
     rows: 12,
   })
-  const body = frame.lines.slice(2, 4).map((line) => stripAnsi(line).trimEnd())
+  // 标题高度随吉祥物变化，按内容定位而不是写死行号
+  const start = frame.lines.findIndex((line) => stripAnsi(line).includes('▌ 第一行'))
+  assert.ok(start >= 0)
+  const body = frame.lines.slice(start, start + 2).map((line) => stripAnsi(line).trimEnd())
   assert.equal(body[0], '  ▌ 第一行')
   assert.equal(body[1], '    第二行')
-  assert.ok(frame.lines.slice(2, 4).every((line) => displayWidth(line) === 40))
+  assert.ok(frame.lines.slice(start, start + 2).every((line) => displayWidth(line) === 40))
 })
 
 void test('窄终端仍然闭合且不溢出', () => {

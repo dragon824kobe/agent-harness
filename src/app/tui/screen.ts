@@ -1,5 +1,5 @@
 /** Chat-style terminal renderer: measured widths, inline markdown, caret placement. @module */
-import { MASCOT, MASCOT_COMPACT, MASCOT_WIDTH } from '../brand.ts'
+import { MASCOTS, type Mascot } from '../brand.ts'
 
 export const ACCENT = '\x1b[38;2;77;107;254m'
 export const DIM = '\x1b[38;2;138;140;152m'
@@ -180,36 +180,58 @@ function messageLines(line: ChatLine, width: number): string[] {
 
 /**
  * Header block: the mascot on the left, the name and status aligned to its eyes.
- * The full head needs width and height; below that it steps down to the compact
- * mark, then to a plain line, so the header never crowds out the conversation.
+ * The largest drawing that fits both the width and the height budget wins; when
+ * none fits, the header falls back to a single line of text.
  */
 function header(state: FrameState, cols: number, rows: number): string[] {
-  const left = `${BOLD}${ACCENT}${state.name}${RESET}${DIM} · ${state.model}${RESET}`
+  const name = `${BOLD}${ACCENT}${state.name}${RESET}`
+  const full = `${name}${DIM} · ${state.model}${RESET}`
   const right = state.busy
     ? `${ACCENT}${state.spinner}${RESET} ${DIM}${truncate(state.progress, 24)}${RESET}`
     : `${ACCENT}●${RESET} ${DIM}${state.status}${RESET}`
 
-  const plain = () => {
-    const room = cols - displayWidth(left) - displayWidth(right) - 2
-    return [fill(`${INDENT}${room < 1 ? left : `${left}${' '.repeat(room)}${right}`}`, cols)]
+  /** Name and status on one row; the model is dropped before the status is. */
+  const caption = (lead: string, room: number) => {
+    const both = room - displayWidth(lead) - displayWidth(right)
+    if (both >= 1) return `${lead}${' '.repeat(both)}${right}`
+    const status = room - displayWidth(name) - displayWidth(right)
+    return status >= 1 ? `${name}${' '.repeat(status)}${right}` : lead
   }
 
-  const beside = (art: readonly string[], width: number) => {
-    const gap = cols - (width + 2) - displayWidth(left) - displayWidth(right) - 1
-    if (gap < 1) return undefined
-    const at = Math.floor(art.length / 2)
-    return art.map((raw, index) => {
-      const pad = ' '.repeat(Math.max(0, width - displayWidth(raw)))
-      const drawn = `${ACCENT}${raw}${pad}${RESET}`
-      return fill(index === at ? `${drawn}  ${left}${' '.repeat(gap)}${right}` : drawn, cols)
-    })
+  const plain = () => [fill(`${INDENT}${caption(full, cols - 2)}`, cols)]
+
+  const beside = (mascot: Mascot, budget: number) => {
+    const { art, width } = mascot
+    const drawn = (raw: string) =>
+      `${ACCENT}${raw}${' '.repeat(Math.max(0, width - displayWidth(raw)))}${RESET}`
+    const gap = cols - (width + 2) - displayWidth(full) - displayWidth(right) - 1
+
+    // Preferred: the name sits beside the drawing, level with the eyes.
+    if (gap >= 1 && art.length + budget <= rows) {
+      const at = Math.floor(art.length / 2)
+      return art.map((raw, index) => {
+        if (index !== at) return fill(drawn(raw), cols)
+        const room = cols - (width + 2)
+        return fill(`${drawn(raw)}  ${caption(full, room)}`, cols)
+      })
+    }
+
+    // Otherwise the drawing keeps its full size and the name goes underneath.
+    if (width + 2 <= cols && art.length + budget + 1 <= rows) {
+      return [
+        ...art.map((raw) => fill(drawn(raw), cols)),
+        fill(`${INDENT}${caption(full, cols - 2)}`, cols),
+      ]
+    }
+    return undefined
   }
 
-  // Leave the conversation at least a few rows before spending ten on the head.
-  const roomy = rows >= MASCOT.length + 8
-  return (roomy ? beside(MASCOT, MASCOT_WIDTH) : undefined)
-    ?? beside(MASCOT_COMPACT, MASCOT_WIDTH)
-    ?? plain()
+  // Keep at least this many rows for rules, input, hint and a little conversation.
+  for (const mascot of MASCOTS) {
+    const rendered = beside(mascot, 8)
+    if (rendered !== undefined) return rendered
+  }
+  return plain()
 }
 
 function inputRow(state: FrameState, cols: number): { text: string; caret: number } {

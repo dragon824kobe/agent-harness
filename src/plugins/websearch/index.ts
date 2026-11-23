@@ -13,7 +13,7 @@ export function clampCount(value: unknown): number {
 export function toolSpec() {
   return {
     name: WEBSEARCH_NAME,
-    description: 'Search the web and return de-duplicated sources for a query.',
+    description: 'Search the web for de-duplicated sources: title, url and snippet. Snippets often start with a freshness date; use fetch to read a page in full.',
     parameters: {
       type: 'object',
       properties: {

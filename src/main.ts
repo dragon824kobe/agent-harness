@@ -12,6 +12,7 @@ import { runShell } from './app/tui/shell.ts'
 import type { Preset } from './core/preset/index.ts'
 import { SeedProvider, type ChatMessage, type ChatTool } from './plugins/providers/seed/index.ts'
 import { createExecutor } from './plugins/tool-executor-native/index.ts'
+import { defineFetch } from './plugins/fetch/index.ts'
 import { defineWeather } from './plugins/weather/index.ts'
 import { DeepSeekSearchBackend } from './plugins/websearch/backends/deepseek.ts'
 import { BingSearchBackend } from './plugins/websearch/backends/bing.ts'
@@ -34,9 +35,27 @@ Options:
 Redirect final output to a file; traces and errors go to stderr.
 `
 
-const SYSTEM = `你是网络信息采集 Agent，工作目录是用户当前终端。
-需要外部事实时先调用工具：天气类问题用 weather，其他信息用 websearch；不要凭记忆编造。
-回答使用工具返回的来源，逐条附上 URL；结果不足时说明缺口，不补写未检索到的内容。`
+function beijingToday(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+function systemPrompt(today: string): string {
+  return `你是网络信息采集 Agent，工作目录是用户当前终端。
+今天是 ${today}（北京时间）。遇到“最新”“最近”“今年”这类时效问题，以检索结果和页面上的日期为准，不凭训练记忆作答。
+
+工作方式：
+1. 天气类问题用 weather，其他外部事实用 websearch 找候选来源；时效性强的查询在 query 里带上年份或月份。
+2. 对关键来源用 fetch 读取正文后再下结论，只看标题不足以判断进展。
+3. 回答逐条附上 URL，并注明来源的发布或更新日期。
+4. 结果不支撑结论时说明缺口，不补写未检索到的内容。`
+}
 
 interface Tool {
   readonly name: string
@@ -58,10 +77,12 @@ function buildTools(preset: Preset): Tool[] {
   const search = preset.plugins.find((plugin) => plugin.id === 'websearch')
   if (search !== undefined) {
     tools.push(defineWebSearch(pickBackend(), {
-      includeSnippet: search.config?.includeSnippet === true,
+      // Snippets carry the text and the freshness dates the model needs; only an explicit false drops them.
+      includeSnippet: search.config?.includeSnippet !== false,
       defaultCount: Number(search.config?.count ?? 10),
     }))
   }
+  if (preset.plugins.some((plugin) => plugin.id === 'fetch')) tools.push(defineFetch())
   if (preset.plugins.some((plugin) => plugin.id === 'weather')) tools.push(defineWeather())
   return tools
 }
@@ -79,6 +100,11 @@ function traceResults(result: unknown): string[] {
   if ('current' in record) {
     const place = record as { location?: string; current: { temperature: number; description: string } }
     return [`${place.location ?? ''} ${place.current.temperature}°C ${place.current.description}`.trim()]
+  }
+  if (typeof record.text === 'string') {
+    const page = record as { title?: string; text: string; truncated?: boolean }
+    const size = `${page.text.length} 字${page.truncated === true ? '（已截断）' : ''}`
+    return [`${page.title ?? ''} ${size}`.trim()]
   }
   return []
 }
@@ -127,7 +153,9 @@ async function createRuntime(userPresetPath?: string): Promise<Runtime> {
       provider.chat(messages, { tools: specs, onText }, signal),
     execute: (call, signal) => executor.execute(call, signal),
     tools: specs,
-    system: SYSTEM,
+    system: systemPrompt(beijingToday()),
+    // Search then read a few sources; 12 steps leaves room for that without looping unbounded.
+    maxSteps: 12,
     onTool: writeTrace,
   }
   return { deps, model: model.model, tools: tools.map((tool) => tool.name) }

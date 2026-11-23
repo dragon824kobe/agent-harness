@@ -7,4 +7,7 @@ plugins:
     config:
       provider: deepseek
       count: 10
-      includeSnippet: false
+  - id: fetch
+    name: ../../src/plugins/fetch/index.ts
+  - id: weather
+    name: ../../src/plugins/weather/index.ts

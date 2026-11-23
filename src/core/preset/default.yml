@@ -5,7 +5,8 @@ plugins:
   - id: websearch
     name: ../../src/plugins/websearch/index.ts
     config:
-      includeSnippet: false
       count: 10
+  - id: fetch
+    name: ../../src/plugins/fetch/index.ts
   - id: weather
     name: ../../src/plugins/weather/index.ts

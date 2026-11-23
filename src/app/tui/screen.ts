@@ -1,4 +1,5 @@
 /** Chat-style terminal renderer: measured widths, inline markdown, caret placement. @module */
+import { MASCOT, MASCOT_WIDTH } from '../brand.ts'
 
 export const ACCENT = '\x1b[38;2;77;107;254m'
 export const DIM = '\x1b[38;2;138;140;152m'
@@ -177,13 +178,29 @@ function messageLines(line: ChatLine, width: number): string[] {
   return wrapText(styled, width - 2).map((part) => `${INDENT}${part}`)
 }
 
-function header(state: FrameState, cols: number): string {
-  const left = `${INDENT}${BOLD}${ACCENT}◆ ${state.name}${RESET}${DIM} · ${state.model}${RESET}`
+/** Header block: the mascot beside the name, with the turn status on the same line. */
+function header(state: FrameState, cols: number): string[] {
+  const left = `${BOLD}${ACCENT}${state.name}${RESET}${DIM} · ${state.model}${RESET}`
   const right = state.busy
-    ? `${ACCENT}${state.spinner}${RESET} ${DIM}${truncate(state.progress, 28)}${RESET}`
+    ? `${ACCENT}${state.spinner}${RESET} ${DIM}${truncate(state.progress, 24)}${RESET}`
     : `${ACCENT}●${RESET} ${DIM}${state.status}${RESET}`
-  const gap = cols - displayWidth(left) - displayWidth(right) - 1
-  return fill(gap < 1 ? left : `${left}${' '.repeat(gap)}${right}`, cols)
+  const gap = cols - (MASCOT_WIDTH + 2) - displayWidth(left) - displayWidth(right) - 1
+
+  // Narrow terminals keep the name and drop the mascot rather than clipping both.
+  if (gap < 1) {
+    const plain = cols - displayWidth(left) - displayWidth(right) - 2
+    return [fill(`${INDENT}${plain < 1 ? left : `${left}${' '.repeat(plain)}${right}`}`, cols)]
+  }
+
+  const art = (index: number) => {
+    const raw = MASCOT[index] ?? ''
+    return `${ACCENT}${raw}${' '.repeat(Math.max(0, MASCOT_WIDTH - displayWidth(raw)))}${RESET}`
+  }
+  return [
+    fill(art(0), cols),
+    fill(`${art(1)}  ${left}${' '.repeat(gap)}${right}`, cols),
+    fill(art(2), cols),
+  ]
 }
 
 function inputRow(state: FrameState, cols: number): { text: string; caret: number } {
@@ -210,9 +227,11 @@ function hintRow(state: FrameState, cols: number): string {
  */
 export function renderChat(state: FrameState, size: FrameSize): Frame {
   const cols = Math.max(20, Math.trunc(size.cols))
-  const rows = Math.max(6, Math.trunc(size.rows))
+  const rows = Math.max(8, Math.trunc(size.rows))
   const width = cols - 4
-  const bodyRows = rows - 5
+  const head = header(state, cols)
+  // Two rules, the input row and the hint row surround the scrolling body.
+  const bodyRows = Math.max(1, rows - head.length - 4)
 
   const body: string[] = []
   for (const line of state.history) body.push(...messageLines(line, width))
@@ -224,7 +243,7 @@ export function renderChat(state: FrameState, size: FrameSize): Frame {
 
   const input = inputRow(state, cols)
   const lines: string[] = [
-    header(state, cols),
+    ...head,
     fill(`${DIM}${'─'.repeat(cols)}${RESET}`, cols),
   ]
   for (const line of visible) lines.push(fill(line, cols))

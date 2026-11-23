@@ -110,13 +110,32 @@ void test('输入行空时显示占位提示', () => {
 })
 
 void test('忙碌时显示转圈与进度，空闲时显示状态', () => {
+  const head = (frame: { lines: readonly string[] }) => stripAnsi(frame.lines.slice(0, 3).join('\n'))
   const busy = renderChat(state({ busy: true, spinner: '⠹', progress: 'websearch · 243 ms' }), {
     cols: 70,
     rows: 20,
   })
-  assert.ok(stripAnsi(busy.lines[0] ?? '').includes('⠹ websearch'))
+  assert.ok(head(busy).includes('⠹ websearch'))
   const idle = renderChat(state({ status: '就绪 · 2 轮' }), { cols: 70, rows: 20 })
-  assert.ok(stripAnsi(idle.lines[0] ?? '').includes('就绪 · 2 轮'))
+  assert.ok(head(idle).includes('就绪 · 2 轮'))
+})
+
+void test('标题区画三行小龙吉祥物，三行等宽', () => {
+  const frame = renderChat(state(), { cols: 70, rows: 20 })
+  const art = frame.lines.slice(0, 3)
+  assert.ok(stripAnsi(art[0] ?? '').includes('/\\__/\\'))
+  assert.ok(stripAnsi(art[1] ?? '').includes('( o  o )'))
+  assert.ok(stripAnsi(art[2] ?? '').includes('\\_^^_/'))
+  assert.deepEqual([...new Set(widths(frame))], [70])
+})
+
+void test('窄终端收起吉祥物，保留名字与状态', () => {
+  const frame = renderChat(state(), { cols: 24, rows: 12 })
+  const text = stripAnsi(frame.lines.join('\n'))
+  assert.ok(!text.includes('/\\__/\\'))
+  assert.ok(text.includes('daodaodragon'))
+  assert.deepEqual([...new Set(widths(frame))], [24])
+  assert.equal(frame.lines.length, 12)
 })
 
 void test('流式文本实时出现在正文中', () => {

@@ -11,6 +11,7 @@ import {
   type FrameState,
 } from '../../src/app/tui/screen.ts'
 import { measure } from '../../src/app/tui/shell.ts'
+import { MASCOT } from '../../src/app/brand.ts'
 import { stripAnsi } from './helpers.ts'
 
 const state = (over: Partial<FrameState> = {}): FrameState => ({
@@ -120,19 +121,33 @@ void test('忙碌时显示转圈与进度，空闲时显示状态', () => {
   assert.ok(head(idle).includes('就绪 · 2 轮'))
 })
 
-void test('标题区画三行小龙吉祥物，三行等宽', () => {
-  const frame = renderChat(state(), { cols: 70, rows: 20 })
-  const art = frame.lines.slice(0, 3)
-  assert.ok(stripAnsi(art[0] ?? '').includes('/\\__/\\'))
-  assert.ok(stripAnsi(art[1] ?? '').includes('( o  o )'))
-  assert.ok(stripAnsi(art[2] ?? '').includes('\\_^^_/'))
-  assert.deepEqual([...new Set(widths(frame))], [70])
+void test('窗口够高时画完整龙首', () => {
+  const frame = renderChat(state(), { cols: 80, rows: 30 })
+  const art = frame.lines.slice(0, MASCOT.length).map(stripAnsi)
+  assert.ok(art[0]?.includes('▄▄'))
+  assert.ok(art.some((line) => line.includes('▄████▄')))
+  assert.ok(art.at(-1)?.includes('▀▀█████'))
+  assert.deepEqual([...new Set(widths(frame))], [80])
+  assert.equal(frame.lines.length, 30)
+  // 名字与眼睛同排，而不是被挤到画外
+  const nameLine = art.findIndex((line) => line.includes('daodaodragon'))
+  assert.ok(nameLine > 0 && nameLine < MASCOT.length - 1)
+})
+
+void test('窗口偏矮时退回三行版', () => {
+  const frame = renderChat(state(), { cols: 80, rows: 16 })
+  const text = stripAnsi(frame.lines.join('\n'))
+  assert.ok(text.includes('/\\__/\\'))
+  assert.ok(!text.includes('▄████▄'))
+  assert.deepEqual([...new Set(widths(frame))], [80])
+  assert.equal(frame.lines.length, 16)
 })
 
 void test('窄终端收起吉祥物，保留名字与状态', () => {
   const frame = renderChat(state(), { cols: 24, rows: 12 })
   const text = stripAnsi(frame.lines.join('\n'))
   assert.ok(!text.includes('/\\__/\\'))
+  assert.ok(!text.includes('▄████▄'))
   assert.ok(text.includes('daodaodragon'))
   assert.deepEqual([...new Set(widths(frame))], [24])
   assert.equal(frame.lines.length, 12)

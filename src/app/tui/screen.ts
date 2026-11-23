@@ -1,5 +1,5 @@
 /** Chat-style terminal renderer: measured widths, inline markdown, caret placement. @module */
-import { MASCOT, MASCOT_WIDTH } from '../brand.ts'
+import { MASCOT, MASCOT_COMPACT, MASCOT_WIDTH } from '../brand.ts'
 
 export const ACCENT = '\x1b[38;2;77;107;254m'
 export const DIM = '\x1b[38;2;138;140;152m'
@@ -178,29 +178,38 @@ function messageLines(line: ChatLine, width: number): string[] {
   return wrapText(styled, width - 2).map((part) => `${INDENT}${part}`)
 }
 
-/** Header block: the mascot beside the name, with the turn status on the same line. */
-function header(state: FrameState, cols: number): string[] {
+/**
+ * Header block: the mascot on the left, the name and status aligned to its eyes.
+ * The full head needs width and height; below that it steps down to the compact
+ * mark, then to a plain line, so the header never crowds out the conversation.
+ */
+function header(state: FrameState, cols: number, rows: number): string[] {
   const left = `${BOLD}${ACCENT}${state.name}${RESET}${DIM} · ${state.model}${RESET}`
   const right = state.busy
     ? `${ACCENT}${state.spinner}${RESET} ${DIM}${truncate(state.progress, 24)}${RESET}`
     : `${ACCENT}●${RESET} ${DIM}${state.status}${RESET}`
-  const gap = cols - (MASCOT_WIDTH + 2) - displayWidth(left) - displayWidth(right) - 1
 
-  // Narrow terminals keep the name and drop the mascot rather than clipping both.
-  if (gap < 1) {
-    const plain = cols - displayWidth(left) - displayWidth(right) - 2
-    return [fill(`${INDENT}${plain < 1 ? left : `${left}${' '.repeat(plain)}${right}`}`, cols)]
+  const plain = () => {
+    const room = cols - displayWidth(left) - displayWidth(right) - 2
+    return [fill(`${INDENT}${room < 1 ? left : `${left}${' '.repeat(room)}${right}`}`, cols)]
   }
 
-  const art = (index: number) => {
-    const raw = MASCOT[index] ?? ''
-    return `${ACCENT}${raw}${' '.repeat(Math.max(0, MASCOT_WIDTH - displayWidth(raw)))}${RESET}`
+  const beside = (art: readonly string[], width: number) => {
+    const gap = cols - (width + 2) - displayWidth(left) - displayWidth(right) - 1
+    if (gap < 1) return undefined
+    const at = Math.floor(art.length / 2)
+    return art.map((raw, index) => {
+      const pad = ' '.repeat(Math.max(0, width - displayWidth(raw)))
+      const drawn = `${ACCENT}${raw}${pad}${RESET}`
+      return fill(index === at ? `${drawn}  ${left}${' '.repeat(gap)}${right}` : drawn, cols)
+    })
   }
-  return [
-    fill(art(0), cols),
-    fill(`${art(1)}  ${left}${' '.repeat(gap)}${right}`, cols),
-    fill(art(2), cols),
-  ]
+
+  // Leave the conversation at least a few rows before spending ten on the head.
+  const roomy = rows >= MASCOT.length + 8
+  return (roomy ? beside(MASCOT, MASCOT_WIDTH) : undefined)
+    ?? beside(MASCOT_COMPACT, MASCOT_WIDTH)
+    ?? plain()
 }
 
 function inputRow(state: FrameState, cols: number): { text: string; caret: number } {
@@ -229,7 +238,7 @@ export function renderChat(state: FrameState, size: FrameSize): Frame {
   const cols = Math.max(20, Math.trunc(size.cols))
   const rows = Math.max(8, Math.trunc(size.rows))
   const width = cols - 4
-  const head = header(state, cols)
+  const head = header(state, cols, rows)
   // Two rules, the input row and the hint row surround the scrolling body.
   const bodyRows = Math.max(1, rows - head.length - 4)
 

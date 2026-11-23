@@ -13,14 +13,32 @@ export const APP_MARK = APP_NAME.toUpperCase()
 export const APP_TITLE = APP_MARK.split('').join(' ')
 
 /**
- * Three-line dragon mascot drawn beside the header. The horns, eyes and snout
- * share one centre column; the renderer pads every line to {@link MASCOT_WIDTH}.
+ * Full dragon head: horns, eyes and a toothed jaw, shaded with half blocks so the
+ * curves read at small sizes. Drawn as a front-on face; the renderer pads every
+ * line to {@link MASCOT_WIDTH} and puts the name beside the eyes.
  */
 export const MASCOT: readonly string[] = [
+  '   ▄▄                 ▄▄',
+  '  ███▄               ▄████',
+  '  ▀████▄▄▄▄▄▄▄▄▄▄▄▄▄█████▀',
+  '   ▀█████████████████████▄',
+  '  ▄█████▄▄▄█▀▀█▄▄▄█▀▀█▄▄█████▄',
+  ' ▄███▀▀  ▄████▄  ▄████▄  ▀▀████▄',
+  ' ███     ▀████▀  ▀████▀     ████',
+  ' ██▀      ▀▀▀▀▀  ▀▀▀▀▀      ████',
+  ' ▀██▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄███▀',
+  '   ▀▀█████████████████████████▀▀',
+]
+
+/** Same gesture at three lines, for windows too short to give the head its room. */
+export const MASCOT_COMPACT: readonly string[] = [
   '   /\\__/\\',
   '  ( o  o )',
   '   \\_^^_/',
 ]
 
-/** Columns occupied by the mascot, kept explicit so the layout never guesses. */
-export const MASCOT_WIDTH = 10
+/** Widest mascot line; the header reserves this many columns plus a gap. */
+export const MASCOT_WIDTH = Math.max(
+  ...MASCOT.map((line) => line.length),
+  ...MASCOT_COMPACT.map((line) => line.length),
+)

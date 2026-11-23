@@ -115,6 +115,8 @@ export interface ScreenLine {
 }
 
 export interface FrameState {
+  /** Title variants in preference order; the renderer keeps the widest one that fits. */
+  readonly titles: readonly string[]
   readonly mark: string
   readonly profile: string
   readonly model: string
@@ -122,6 +124,8 @@ export interface FrameState {
   readonly session: string
   readonly turns: number
   readonly input: string
+  /** Hint shown in the input row while nothing has been typed. */
+  readonly hint: string
   readonly busy: boolean
   readonly history: readonly ScreenLine[]
 }
@@ -131,18 +135,31 @@ export interface FrameSize {
   readonly rows: number
 }
 
-/** Top border: title on the left, runtime facts on the right, rule in between. */
+/** Minimum rule between the title and the runtime facts before the title gives way. */
+const MIN_RULE = 4
+
+/** Title and facts on the left and right, joined by a rule that absorbs the slack. */
 function borderTop(state: FrameState, cols: number): string {
-  const head = `┌─${state.mark} ─`
   const meta = ` profile ${state.profile} · model ${state.model} · tools ${state.tools} `
-  const plain = (text: string) => displayWidth(text)
-  if (plain(head) + plain(meta) + 1 > cols) {
-    if (plain(head) + 2 > cols) return `${GOLD}┌${'─'.repeat(Math.max(0, cols - 2))}┐${RESET}`
-    const shown = truncate(meta, cols - plain(head) - 1)
-    const fill = Math.max(0, cols - plain(head) - plain(shown) - 1)
-    return `${GOLD}${head}${'─'.repeat(fill)}${RESET}${DIM}${shown}${RESET}${GOLD}┐${RESET}`
+  const metaWidth = displayWidth(meta)
+  const titles = state.titles.length > 0 ? state.titles : ['']
+  // `┌`, `─`, the space and rule after the title, and `┐` cost five cells besides the text.
+  const roomFor = (title: string) => cols - 5 - displayWidth(title) - metaWidth
+
+  const spaced = titles.find((title) => roomFor(title) >= MIN_RULE)
+  if (spaced !== undefined) {
+    const rule = roomFor(spaced)
+    return `${GOLD}┌─${spaced} ─${'─'.repeat(rule)}${RESET}${DIM}${meta}${RESET}${GOLD}┐${RESET}`
   }
-  return `${GOLD}${head}${'─'.repeat(cols - plain(head) - plain(meta) - 1)}${RESET}${DIM}${meta}${RESET}${GOLD}┐${RESET}`
+
+  // The facts are the first thing to go: a title with a short rule reads better than a squeezed one.
+  const bare = titles[titles.length - 1] ?? ''
+  const head = `┌─${bare} ─`
+  const fill = cols - displayWidth(head) - 1
+  if (fill >= 1) return `${GOLD}${head}${'─'.repeat(fill)}┐${RESET}`
+
+  const kept = truncate(bare, Math.max(0, cols - 6))
+  return `${GOLD}┌─${kept}${'─'.repeat(Math.max(1, cols - 3 - displayWidth(kept)))}┐${RESET}`
 }
 
 /** Status row: state on the left, key hints on the right when they still fit. */
@@ -153,8 +170,10 @@ function statusRow(state: FrameState, inner: number): string {
   return gap < 1 ? left : `${left}${' '.repeat(gap)}${right}`
 }
 
+/** Input row: the typed text, or a dim hint while the line is empty. */
 function promptRow(state: FrameState, inner: number): string {
   if (state.busy) return `${DIM}思考中…${RESET}`
+  if (state.input === '') return `${GOLD}›${RESET} ${DIM}${truncate(state.hint, inner - 2)}${RESET}`
   return `${GOLD}›${RESET} ${tail(state.input, inner - 2)}`
 }
 
@@ -169,8 +188,9 @@ export function renderFrame(state: FrameState, size: FrameSize): string {
   const inner = cols - 4
   const bodyRows = rows - 5
 
-  const body = state.history.flatMap((line) =>
-    wrapText(line.text, inner).map((text) => `${line.color ?? ''}${text}`))
+  // A coloured line closes its own escape, so the rule and padding keep their colour.
+  const body = state.history.flatMap((line) => wrapText(line.text, inner).map((text) =>
+    line.color === undefined ? text : `${line.color}${text}${RESET}`))
   const visible = body.slice(Math.max(0, body.length - bodyRows))
 
   const out: string[] = [borderTop(state, cols)]

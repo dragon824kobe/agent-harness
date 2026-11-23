@@ -1,7 +1,7 @@
 /** Full-screen framed TUI shell: a windowed chat application in the terminal. @module */
 import { createInterface } from 'node:readline'
-import { APP_MARK, APP_NAME } from '../brand.ts'
-import { renderFrame, type FrameSize, type ScreenLine } from './screen.ts'
+import { APP_MARK, APP_NAME, APP_TITLE } from '../brand.ts'
+import { GOLD, renderFrame, type FrameSize, type ScreenLine } from './screen.ts'
 
 const CLEAR = '\x1b[2J\x1b[H'
 const ALT_ON = '\x1b[?1049h'
@@ -52,6 +52,7 @@ export async function runShell(options: ShellOptions): Promise<void> {
 
   const draw = () => {
     stdout.write(CLEAR + renderFrame({
+      titles: [APP_TITLE, APP_MARK],
       mark: APP_MARK,
       profile: 'cli',
       model: options.model,
@@ -59,6 +60,7 @@ export async function runShell(options: ShellOptions): Promise<void> {
       session: options.session,
       turns,
       input,
+      hint: '输入消息，Enter 发送，/help 查看命令',
       busy,
       history,
     }, size))
@@ -70,17 +72,16 @@ export async function runShell(options: ShellOptions): Promise<void> {
   }
   stdout.on('resize', onResize)
 
-  push(`${APP_NAME} 已就绪。输入消息后回车发送，/help 查看命令，/exit 退出。`)
-
   /** Apply one submitted line; shared by the piped and the interactive paths. */
   const submit = async (task: string) => {
-    push(`▍YOU ${task}`, '')
+    push('▍YOU', GOLD)
+    push(task)
     busy = true
     draw()
     try {
       const lines = await options.onLine(task)
       turns += 1
-      push(`◆ ${APP_MARK}`)
+      push(`◆${APP_MARK}`, GOLD)
       for (const line of lines) push(line)
     } catch (error: unknown) {
       push(`${APP_NAME}: ${error instanceof Error ? error.message : String(error)}`)
@@ -126,6 +127,7 @@ export async function runShell(options: ShellOptions): Promise<void> {
         if (task === '/clear') { history.length = 0; draw(); return }
         if (task === '/help') {
           push('命令：/help 帮助 · /clear 清屏 · /exit 退出 · Ctrl-C 中断')
+          push('提示：Enter 发送，Backspace 删除，Ctrl-C 直接退出。')
           draw()
           return
         }

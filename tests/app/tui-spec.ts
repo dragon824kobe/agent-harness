@@ -14,6 +14,7 @@ import { measure } from '../../src/app/tui/shell.ts'
 const ESCAPES = /\x1b\[[0-9;]*[A-Za-z]/g
 
 const state = (over: Partial<FrameState> = {}): FrameState => ({
+  titles: ['D A O D A O D R A G O N', 'DAODAODRAGON'],
   mark: 'DAODAODRAGON',
   profile: 'cli',
   model: 'deepseek-chat',
@@ -21,6 +22,7 @@ const state = (over: Partial<FrameState> = {}): FrameState => ({
   session: '2026-11-23',
   turns: 2,
   input: '',
+  hint: '输入消息，Enter 发送，/help 查看命令',
   busy: false,
   history: [],
   ...over,
@@ -135,6 +137,31 @@ void test('边框横线首尾闭合', () => {
 void test('全角乱码字符也不会撑破边框', () => {
   const frame = renderFrame(state({ history: [{ text: '（Ａ）한국😀中文' }] }), { cols: 30, rows: 10 })
   assert.deepEqual([...new Set(lineWidths(frame))], [30])
+})
+
+void test('标题优先用字母分隔，空间不足时退回紧凑形式', () => {
+  const wide = renderFrame(state(), { cols: 78, rows: 10 })
+  assert.ok(wide.includes('D A O D A O D R A G O N'))
+  const narrow = renderFrame(state(), { cols: 40, rows: 10 })
+  assert.ok(narrow.includes('DAODAODRAGON'))
+  assert.ok(!narrow.includes('D A O'))
+  assert.ok(!narrow.includes('profile'))
+})
+
+void test('空输入时显示占位提示，输入后隐藏', () => {
+  const empty = renderFrame(state(), { cols: 60, rows: 10 })
+  assert.ok(empty.includes('输入消息，Enter 发送，/help 查看命令'))
+  const typed = renderFrame(state({ input: '你好' }), { cols: 60, rows: 10 })
+  assert.ok(!typed.includes('Enter 发送'))
+  assert.ok(typed.includes('›\x1b[0m 你好'))
+})
+
+void test('带颜色的行闭合自己的转义序列', () => {
+  const frame = renderFrame(state({ history: [{ text: '▍YOU', color: '\x1b[38;2;214;163;79m' }] }), {
+    cols: 40,
+    rows: 10,
+  })
+  assert.ok(!hasBrokenEscape(frame))
 })
 
 void test('measure 预留一列并夹紧范围', () => {

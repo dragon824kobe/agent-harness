@@ -27,6 +27,8 @@ export interface AgentDeps {
   readonly maxSteps?: number
   readonly signal?: AbortSignal
   readonly onTool?: (record: ToolRecord) => void
+  /** Receives answer text as it streams, for live display. */
+  readonly onText?: (delta: string) => void
 }
 
 export interface AgentResult {
@@ -50,13 +52,13 @@ function messageOf(error: unknown): string {
 
 /** Drive the conversation until the model answers without requesting tools. */
 export async function runAgent(task: string, deps: AgentDeps): Promise<AgentResult> {
-  const { chat, execute, tools = [], system, history, maxSteps = 8, signal, onTool } = deps
+  const { chat, execute, tools = [], system, history, maxSteps = 8, signal, onTool, onText } = deps
   const messages: ChatMessage[] = history === undefined ? [] : [...history]
   if (system !== undefined && messages.length === 0) messages.push({ role: 'system', content: system })
   messages.push({ role: 'user', content: task })
 
   for (let step = 1; step <= maxSteps; step += 1) {
-    const turn = await chat(messages, tools, signal)
+    const turn = await chat(messages, tools, signal, onText)
     messages.push({ role: 'assistant', content: turn.text, toolCalls: turn.toolCalls })
     if (turn.toolCalls.length === 0) {
       return { answer: turn.text, messages, steps: step }
@@ -83,7 +85,7 @@ export async function runAgent(task: string, deps: AgentDeps): Promise<AgentResu
     role: 'user',
     content: '工具调用预算已用尽。请只依据上面的检索结果作答，并说明哪些部分未能核实。',
   })
-  const turn = await chat(messages, [], signal)
+  const turn = await chat(messages, [], signal, onText)
   messages.push({ role: 'assistant', content: turn.text, toolCalls: turn.toolCalls })
   return { answer: turn.text, messages, steps: maxSteps + 1 }
 }

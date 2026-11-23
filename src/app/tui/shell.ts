@@ -1,69 +1,115 @@
-/** Full-screen framed TUI shell: a windowed chat application in the terminal. @module */
+/** Full-screen chat shell: input with a visible caret, live progress, scrollback. @module */
 import { createInterface } from 'node:readline'
-import { APP_MARK, APP_NAME, APP_TITLE } from '../brand.ts'
-import { GOLD, renderFrame, type FrameSize, type ScreenLine } from './screen.ts'
+import { APP_NAME } from '../brand.ts'
+import { renderChat, type ChatLine, type FrameSize } from './screen.ts'
 
-const CLEAR = '\x1b[2J\x1b[H'
 const ALT_ON = '\x1b[?1049h'
 const ALT_OFF = '\x1b[?1049l'
+const HOME = '\x1b[H'
+const ERASE_TO_END = '\x1b[K'
+const ERASE_BELOW = '\x1b[J'
 const HIDE_CURSOR = '\x1b[?25l'
 const SHOW_CURSOR = '\x1b[?25h'
+const place = (row: number, col: number) => `\x1b[${row};${col}H`
 
-/** Text stays readable rather than stretching across a very wide window. */
-const MAX_COLS = 78
-/** Below this the frame cannot draw a border, an input and a status row. */
-const MIN_COLS = 12
-const MIN_ROWS = 6
-/** Logical lines kept for scrollback; the frame only shows the tail. */
-const HISTORY_LIMIT = 400
+const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const SPIN_MS = 90
+/** Redraws during streaming are coalesced so a fast model does not flood the terminal. */
+const FRAME_MS = 33
 
-/** Terminal control sequences such as arrows and function keys, dropped from input. */
-const CONTROL = /\x1b\[[0-9;?]*[A-Za-z]|\x1b[^[]/g
+const PAGE_UP = '\x1b[5~'
+const PAGE_DN = '\x1b[6~'
+/** Arrows, function keys and other sequences the input line does not act on. */
+const CONTROL = /\x1b\[[0-9;?]*[A-Za-z~]|\x1b[^[]/g
+
+export interface LineContext {
+  /** What the agent is doing right now, e.g. a running tool call. */
+  progress(text: string): void
+  /** Streamed text of the answer in flight. */
+  delta(text: string): void
+}
 
 export interface ShellOptions {
   readonly model: string
   readonly tools: number
   readonly session: string
-  readonly onLine: (task: string) => Promise<readonly string[]>
+  readonly onLine: (task: string, context: LineContext) => Promise<readonly string[]>
 }
 
 /** Fit the frame to the terminal, reserving one column against auto-wrap. */
 export function measure(columns: number | undefined, rows: number | undefined): FrameSize {
   return {
-    cols: Math.min(MAX_COLS, Math.max(MIN_COLS, (columns || 90) - 1)),
-    rows: Math.max(MIN_ROWS, rows || 30),
+    cols: Math.max(24, Math.min(96, (columns || 90) - 1)),
+    rows: Math.max(8, rows || 30),
   }
 }
 
-/** Run a full-screen framed chat session. */
+/** Run a full-screen chat session. */
 export async function runShell(options: ShellOptions): Promise<void> {
   const stdin = process.stdin
   const stdout = process.stdout
-  const history: ScreenLine[] = []
+  const history: ChatLine[] = []
   let input = ''
   let turns = 0
   let busy = false
+  let live = ''
+  let progress = ''
+  let scroll = 0
+  let spin = 0
   let size = measure(stdout.columns, stdout.rows)
+  /** Piped runs keep one frame per message instead of animating every delta. */
+  const animate = Boolean(stdin.isTTY)
 
-  const push = (text: string, color?: string) => {
-    for (const line of text.split('\n')) history.push({ text: line, color })
-    if (history.length > HISTORY_LIMIT) history.splice(0, history.length - HISTORY_LIMIT)
+  const push = (line: ChatLine) => {
+    history.push(line)
+    if (history.length > 400) history.splice(0, history.length - 400)
+  }
+  const say = (text: string, role: ChatLine['role']) => {
+    for (const part of text.split('\n')) push({ role, text: part })
   }
 
+  const frame = () => renderChat({
+    name: APP_NAME,
+    model: options.model,
+    status: turns === 0 ? '就绪' : `就绪 · ${turns} 轮`,
+    spinner: SPINNER[spin % SPINNER.length] ?? '',
+    busy,
+    progress,
+    live,
+    input,
+    hint: '输入消息…',
+    scroll,
+    history,
+  }, size)
+
   const draw = () => {
-    stdout.write(CLEAR + renderFrame({
-      titles: [APP_TITLE, APP_MARK],
-      mark: APP_MARK,
-      profile: 'cli',
-      model: options.model,
-      tools: options.tools,
-      session: options.session,
-      turns,
-      input,
-      hint: '输入消息，Enter 发送，/help 查看命令',
-      busy,
-      history,
-    }, size))
+    const rendered = frame()
+    let out = HOME
+    rendered.lines.forEach((line, index) => {
+      out += line + ERASE_TO_END
+      if (index < rendered.lines.length - 1) out += '\n'
+    })
+    out += ERASE_BELOW
+    out += `${place(rendered.caret.row, rendered.caret.col)}${SHOW_CURSOR}`
+    stdout.write(out)
+  }
+
+  let queued = false
+  const schedule = () => {
+    if (queued || !animate) return
+    queued = true
+    setTimeout(() => { queued = false; draw() }, FRAME_MS)
+  }
+
+  let ticker: NodeJS.Timeout | undefined
+  const setBusy = (value: boolean) => {
+    busy = value
+    if (value) {
+      if (animate) ticker ??= setInterval(() => { spin += 1; draw() }, SPIN_MS)
+    } else {
+      if (ticker !== undefined) clearInterval(ticker)
+      ticker = undefined
+    }
   }
 
   const onResize = () => {
@@ -72,21 +118,28 @@ export async function runShell(options: ShellOptions): Promise<void> {
   }
   stdout.on('resize', onResize)
 
-  /** Apply one submitted line; shared by the piped and the interactive paths. */
   const submit = async (task: string) => {
-    push('▍YOU', GOLD)
-    push(task)
-    busy = true
+    say(task, 'user')
+    push({ role: 'note', text: '' })
+    progress = '思考中'
+    setBusy(true)
     draw()
     try {
-      const lines = await options.onLine(task)
+      const lines = await options.onLine(task, {
+        progress: (text) => { progress = text; live = ''; schedule() },
+        delta: (text) => { live += text; schedule() },
+      })
       turns += 1
-      push(`◆${APP_MARK}`, GOLD)
-      for (const line of lines) push(line)
+      live = ''
+      say(lines.join('\n'), 'assistant')
+      push({ role: 'note', text: '' })
     } catch (error: unknown) {
-      push(`${APP_NAME}: ${error instanceof Error ? error.message : String(error)}`)
+      live = ''
+      say(`${APP_NAME}: ${error instanceof Error ? error.message : String(error)}`, 'note')
     }
-    busy = false
+    progress = ''
+    setBusy(false)
+    scroll = 0
     draw()
   }
 
@@ -107,44 +160,50 @@ export async function runShell(options: ShellOptions): Promise<void> {
   stdout.write(ALT_ON + HIDE_CURSOR)
 
   const cleanup = () => {
+    if (ticker !== undefined) clearInterval(ticker)
     stdin.removeListener('data', onData)
     stdout.removeListener('resize', onResize)
     if (stdin.isTTY) stdin.setRawMode(false)
     stdout.write(SHOW_CURSOR + ALT_OFF)
   }
 
+  const page = Math.max(3, Math.floor((size.rows - 5) / 2))
   const onData = async (raw: Buffer) => {
-    const chunk = raw.toString('utf8').replace(CONTROL, '')
-    if (chunk.includes('\x03')) {
-      cleanup()
-      process.exit(0)
-    }
-    for (const ch of chunk) {
+    const chunk = raw.toString('utf8')
+    if (chunk.includes('\x03')) { cleanup(); process.exit(0) }
+    if (chunk.includes(PAGE_UP)) { scroll += page; draw(); return }
+    if (chunk.includes(PAGE_DN)) { scroll = Math.max(0, scroll - page); draw(); return }
+
+    for (const ch of chunk.replace(CONTROL, '')) {
       if (ch === '\r' || ch === '\n') {
         const task = input.trim()
         input = ''
         if (task === '/exit' || task === '/quit') { cleanup(); return }
-        if (task === '/clear') { history.length = 0; draw(); return }
+        if (task === '/clear') { history.length = 0; scroll = 0; draw(); continue }
         if (task === '/help') {
-          push('命令：/help 帮助 · /clear 清屏 · /exit 退出 · Ctrl-C 中断')
-          push('提示：Enter 发送，Backspace 删除，Ctrl-C 直接退出。')
+          say('命令：/help 帮助 · /clear 清屏 · /exit 退出 · PgUp/PgDn 翻看', 'note')
+          push({ role: 'note', text: '' })
           draw()
-          return
+          continue
         }
-        if (!task) { draw(); continue }
-        stdin.removeListener('data', onData)
+        if (task === '' || busy) { draw(); continue }
         await submit(task)
-        stdin.on('data', onData)
       } else if (ch === '\x7f') {
         input = input.slice(0, -1)
         draw()
+      } else if (ch === '\x15') {
+        input = ''
+        draw()
       } else if (ch >= ' ') {
         input += ch
+        scroll = 0
         draw()
       }
     }
   }
 
   stdin.on('data', onData)
+  say(`${APP_NAME} 已就绪 · 输入问题开始对话`, 'note')
+  push({ role: 'note', text: '' })
   draw()
 }

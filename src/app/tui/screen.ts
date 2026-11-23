@@ -1,14 +1,13 @@
-/** ANSI frame renderer: measures visible width so every line ends on the same column. @module */
+/** Chat-style terminal renderer: measured widths, inline markdown, caret placement. @module */
 
-export const GOLD = '\x1b[38;2;214;163;79m'
-export const DIM = '\x1b[38;2;125;125;125m'
+export const ACCENT = '\x1b[38;2;77;107;254m'
+export const DIM = '\x1b[38;2;138;140;152m'
 export const BOLD = '\x1b[1m'
 export const RESET = '\x1b[0m'
 
 /** One escape sequence or one code point; slicing on these never splits an escape. */
 const TOKEN = /\x1b\[[0-9;]*[A-Za-z]|[\s\S]/gu
-
-const COMBINING = /^[̀-ͯ​-‏⃐-⃿︀-️]$/
+const COMBINING = /^[̀-ͯ​-‏︀-️]$/
 
 /** Code points a terminal draws two cells wide: East Asian wide forms, Hangul and emoji. */
 function isWide(code: number): boolean {
@@ -49,12 +48,11 @@ export function displayWidth(text: string): number {
 export function truncate(text: string, max: number): string {
   if (max <= 0) return ''
   if (displayWidth(text) <= max) return text
-  const budget = max - 1
   let out = ''
   let used = 0
   for (const token of text.match(TOKEN) ?? []) {
     const width = tokenWidth(token)
-    if (used + width > budget) break
+    if (used + width > max - 1) break
     out += token
     used += width
   }
@@ -65,19 +63,22 @@ export function truncate(text: string, max: number): string {
 export function tail(text: string, max: number): string {
   if (max <= 0) return ''
   if (displayWidth(text) <= max) return text
-  const budget = max - 1
   const kept: string[] = []
   let used = 0
   for (const token of (text.match(TOKEN) ?? []).reverse()) {
     const width = tokenWidth(token)
-    if (used + width > budget) break
+    if (used + width > max - 1) break
     kept.unshift(token)
     used += width
   }
   return `…${kept.join('')}`
 }
 
-/** Hard-wrap by visible width, carrying escape sequences across line breaks. */
+/**
+ * Hard-wrap by visible width, carrying escape sequences across line breaks.
+ * Latin text breaks at the last space when that leaves a usable remainder;
+ * CJK is broken anywhere because it carries no spaces.
+ */
 export function wrapText(text: string, max: number): string[] {
   const limit = Math.max(1, max)
   const lines: string[] = []
@@ -86,48 +87,68 @@ export function wrapText(text: string, max: number): string[] {
       lines.push('')
       continue
     }
-    let line = ''
+    let line: string[] = []
     let used = 0
     for (const token of raw.match(TOKEN) ?? []) {
       const width = tokenWidth(token)
-      if (used + width > limit) {
-        lines.push(line)
-        line = ''
-        used = 0
+      if (used + width > limit && line.length > 0) {
+        const space = line.lastIndexOf(' ')
+        const rest = space > 0 ? line.slice(space + 1) : []
+        if (space > 0 && displayWidth(rest.join('')) <= limit / 2) {
+          lines.push(line.slice(0, space).join('').replace(/ +$/, ''))
+          line = rest
+          used = displayWidth(line.join(''))
+        } else {
+          lines.push(line.join('').replace(/ +$/, ''))
+          line = []
+          used = 0
+        }
       }
-      line += token
+      line.push(token)
       used += width
     }
-    lines.push(line)
+    lines.push(line.join('').replace(/ +$/, ''))
   }
   return lines
 }
 
 /** Fit `content` into exactly `columns` display cells. */
-export function pad(content: string, columns: number): string {
+export function fill(content: string, columns: number): string {
   const shown = truncate(content, columns)
   return shown + ' '.repeat(Math.max(0, columns - displayWidth(shown)))
 }
 
-export interface ScreenLine {
+/** Apply the inline markdown the model actually emits: headings, bullets, bold, code. */
+export function styleLine(text: string): string {
+  const heading = text.match(/^\s{0,3}(#{1,6})\s+(.*)$/)
+  if (heading) return `${BOLD}${ACCENT}${heading[2]}${RESET}`
+  if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(text)) return `${DIM}${'─'.repeat(32)}${RESET}`
+  const bullet = text.match(/^(\s*)[-*]\s+(.*)$/)
+  const body = bullet === null ? text : `${bullet[1]}• ${bullet[2]}`
+  return body
+    .replace(/\*\*([^*]+)\*\*/g, `${BOLD}$1${RESET}`)
+    .replace(/`([^`]+)`/g, `${ACCENT}$1${RESET}`)
+}
+
+export interface ChatLine {
+  readonly role: 'user' | 'assistant' | 'note'
   readonly text: string
-  readonly color?: string
 }
 
 export interface FrameState {
-  /** Title variants in preference order; the renderer keeps the widest one that fits. */
-  readonly titles: readonly string[]
-  readonly mark: string
-  readonly profile: string
+  readonly name: string
   readonly model: string
-  readonly tools: number
-  readonly session: string
-  readonly turns: number
-  readonly input: string
-  /** Hint shown in the input row while nothing has been typed. */
-  readonly hint: string
+  readonly status: string
+  readonly spinner: string
   readonly busy: boolean
-  readonly history: readonly ScreenLine[]
+  readonly progress: string
+  /** Text streamed by the current turn, shown until the answer settles. */
+  readonly live: string
+  readonly input: string
+  readonly hint: string
+  /** Lines scrolled up from the newest message. */
+  readonly scroll: number
+  readonly history: readonly ChatLine[]
 }
 
 export interface FrameSize {
@@ -135,72 +156,83 @@ export interface FrameSize {
   readonly rows: number
 }
 
-/** Minimum rule between the title and the runtime facts before the title gives way. */
-const MIN_RULE = 4
+export interface Frame {
+  readonly lines: readonly string[]
+  /** 1-indexed terminal position of the caret. */
+  readonly caret: { readonly row: number; readonly col: number }
+}
 
-/** Title and facts on the left and right, joined by a rule that absorbs the slack. */
-function borderTop(state: FrameState, cols: number): string {
-  const meta = ` profile ${state.profile} · model ${state.model} · tools ${state.tools} `
-  const metaWidth = displayWidth(meta)
-  const titles = state.titles.length > 0 ? state.titles : ['']
-  // `┌`, `─`, the space and rule after the title, and `┐` cost five cells besides the text.
-  const roomFor = (title: string) => cols - 5 - displayWidth(title) - metaWidth
+/** Leading columns before the message text, and before the user's accent bar. */
+const INDENT = '  '
+const USER_PREFIX = `${INDENT}${ACCENT}▌${RESET} `
 
-  const spaced = titles.find((title) => roomFor(title) >= MIN_RULE)
-  if (spaced !== undefined) {
-    const rule = roomFor(spaced)
-    return `${GOLD}┌─${spaced} ─${'─'.repeat(rule)}${RESET}${DIM}${meta}${RESET}${GOLD}┐${RESET}`
+/** Render one message as wrapped lines; the user gets an accent bar, the agent plain text. */
+function messageLines(line: ChatLine, width: number): string[] {
+  const text = line.role === 'assistant' ? line.text.split('\n').map(styleLine).join('\n') : line.text
+  if (line.role === 'user') {
+    const hanging = INDENT + INDENT
+    return wrapText(text, width - 4).map((part, i) => `${i === 0 ? USER_PREFIX : hanging}${part}`)
   }
-
-  // The facts are the first thing to go: a title with a short rule reads better than a squeezed one.
-  const bare = titles[titles.length - 1] ?? ''
-  const head = `┌─${bare} ─`
-  const fill = cols - displayWidth(head) - 1
-  if (fill >= 1) return `${GOLD}${head}${'─'.repeat(fill)}┐${RESET}`
-
-  const kept = truncate(bare, Math.max(0, cols - 6))
-  return `${GOLD}┌─${kept}${'─'.repeat(Math.max(1, cols - 3 - displayWidth(kept)))}┐${RESET}`
+  const styled = line.role === 'note' ? `${DIM}${text}${RESET}` : text
+  return wrapText(styled, width - 2).map((part) => `${INDENT}${part}`)
 }
 
-/** Status row: state on the left, key hints on the right when they still fit. */
-function statusRow(state: FrameState, inner: number): string {
-  const left = `${DIM}● ${state.busy ? '工作中' : '就绪'} · session ${state.session} · ${state.turns} turns${RESET}`
-  const right = `${DIM}/help /clear /exit${RESET}`
-  const gap = inner - displayWidth(left) - displayWidth(right)
-  return gap < 1 ? left : `${left}${' '.repeat(gap)}${right}`
+function header(state: FrameState, cols: number): string {
+  const left = `${INDENT}${BOLD}${ACCENT}◆ ${state.name}${RESET}${DIM} · ${state.model}${RESET}`
+  const right = state.busy
+    ? `${ACCENT}${state.spinner}${RESET} ${DIM}${truncate(state.progress, 28)}${RESET}`
+    : `${ACCENT}●${RESET} ${DIM}${state.status}${RESET}`
+  const gap = cols - displayWidth(left) - displayWidth(right) - 1
+  return fill(gap < 1 ? left : `${left}${' '.repeat(gap)}${right}`, cols)
 }
 
-/** Input row: the typed text, or a dim hint while the line is empty. */
-function promptRow(state: FrameState, inner: number): string {
-  if (state.busy) return `${DIM}思考中…${RESET}`
-  if (state.input === '') return `${GOLD}›${RESET} ${DIM}${truncate(state.hint, inner - 2)}${RESET}`
-  return `${GOLD}›${RESET} ${tail(state.input, inner - 2)}`
+function inputRow(state: FrameState, cols: number): { text: string; caret: number } {
+  const room = cols - 4
+  if (state.input === '') {
+    return { text: `${INDENT}${ACCENT}›${RESET} ${DIM}${truncate(state.hint, room)}${RESET}`, caret: 5 }
+  }
+  const caret = 5 + Math.min(displayWidth(state.input), room)
+  return { text: `${INDENT}${ACCENT}›${RESET} ${tail(state.input, room)}`, caret }
+}
+
+function hintRow(state: FrameState, cols: number): string {
+  const text = state.busy
+    ? `${DIM}生成中… · PgUp 翻看 · Ctrl-C 中断${RESET}`
+    : state.scroll > 0
+      ? `${DIM}↓ 已上翻 ${state.scroll} 行 · PgDn 回到底部${RESET}`
+      : `${DIM}Enter 发送 · PgUp 翻看 · /help 命令 · /exit 退出${RESET}`
+  return fill(`${INDENT}${INDENT}${truncate(text, cols - 4)}`, cols)
 }
 
 /**
- * Render one full frame. Every line measures exactly `cols` cells, so the border
- * stays closed whatever the terminal width, the language of the text, or the
- * length of the input.
+ * Render one frame. Every line measures exactly `cols` cells, so the layout stays
+ * aligned whatever the terminal width, the language of the text or its length.
  */
-export function renderFrame(state: FrameState, size: FrameSize): string {
-  const cols = Math.max(12, Math.trunc(size.cols))
+export function renderChat(state: FrameState, size: FrameSize): Frame {
+  const cols = Math.max(20, Math.trunc(size.cols))
   const rows = Math.max(6, Math.trunc(size.rows))
-  const inner = cols - 4
+  const width = cols - 4
   const bodyRows = rows - 5
 
-  // A coloured line closes its own escape, so the rule and padding keep their colour.
-  const body = state.history.flatMap((line) => wrapText(line.text, inner).map((text) =>
-    line.color === undefined ? text : `${line.color}${text}${RESET}`))
-  const visible = body.slice(Math.max(0, body.length - bodyRows))
+  const body: string[] = []
+  for (const line of state.history) body.push(...messageLines(line, width))
+  if (state.live !== '') body.push(...messageLines({ role: 'assistant', text: state.live }, width))
 
-  const out: string[] = [borderTop(state, cols)]
-  for (const content of visible) out.push(`${GOLD}│${RESET} ${pad(content, inner)} ${GOLD}│${RESET}`)
-  for (let i = visible.length; i < bodyRows; i += 1) {
-    out.push(`${GOLD}│${' '.repeat(inner + 2)}│${RESET}`)
-  }
-  out.push(`${GOLD}├${'─'.repeat(cols - 2)}┤${RESET}`)
-  out.push(`${GOLD}│${RESET} ${pad(promptRow(state, inner), inner)} ${GOLD}│${RESET}`)
-  out.push(`${GOLD}│${RESET} ${pad(statusRow(state, inner), inner)} ${GOLD}│${RESET}`)
-  out.push(`${GOLD}└${'─'.repeat(cols - 2)}┘${RESET}`)
-  return out.join('\n')
+  const scroll = Math.min(state.scroll, Math.max(0, body.length - bodyRows))
+  const from = Math.max(0, body.length - bodyRows - scroll)
+  const visible = body.slice(from, from + bodyRows)
+
+  const input = inputRow(state, cols)
+  const lines: string[] = [
+    header(state, cols),
+    fill(`${DIM}${'─'.repeat(cols)}${RESET}`, cols),
+  ]
+  for (const line of visible) lines.push(fill(line, cols))
+  for (let i = visible.length; i < bodyRows; i += 1) lines.push(' '.repeat(cols))
+  lines.push(fill(`${DIM}${'─'.repeat(cols)}${RESET}`, cols))
+  lines.push(fill(input.text, cols))
+  lines.push(hintRow(state, cols))
+
+  // The caret stays visible while the answer streams, so typing never feels blind.
+  return { lines, caret: { row: rows - 1, col: Math.min(input.caret, cols - 1) } }
 }

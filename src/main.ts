@@ -170,11 +170,14 @@ async function interactive(runtime: Runtime): Promise<void> {
     model: runtime.model,
     tools: runtime.tools.length,
     session: today,
-    onLine: async (task: string) => {
+    onLine: async (task, context) => {
+      // Inside the full-screen frame, traces belong on the status line: stderr
+      // would print straight into the frame and tear it apart.
       const result = await runAgent(task, {
         ...deps,
         history,
-        chat: (messages, tools, signal) => deps.chat(messages, tools, signal),
+        onText: (delta) => context.delta(delta),
+        onTool: (record) => context.progress(`${record.name} · ${record.elapsedMs} ms`),
       })
       history = result.messages
       return result.answer.split(String.fromCharCode(10))

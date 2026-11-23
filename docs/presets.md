@@ -9,9 +9,9 @@ preset 是**预先声明的一套组合**，不是运行时工厂。每个会话
 ## 配置位置
 
 - 内置模板：`src/core/preset/default.yml`
-- 用户配置：`~/.dsh/agent.cordis.yml`，首次启动时从模板自动复制
+- 用户配置：`~/.daodaodragon/agent.cordis.yml`，首次启动时从模板自动复制
 
-用户改自己的 `~/.dsh/agent.cordis.yml` 即可增删工具，不需要动 core，也不需要重新编译。Core 侧只提供 `src/core/preset/` 的最小 YAML 读取能力，不认识任何具体插件。
+用户改自己的 `~/.daodaodragon/agent.cordis.yml` 即可增删工具，不需要动 core，也不需要重新编译。Core 侧只提供 `src/core/preset/` 的最小 YAML 读取能力，不认识任何具体插件。
 
 ## 配置格式
 

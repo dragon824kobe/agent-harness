@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# Launcher for the daodaodragon chat TUI. Resolves symlinks so it works from PATH,
+# and loads tsx by absolute path so the current directory does not matter.
+set -eu
+SELF=$(readlink -f -- "$0")
+ROOT=$(CDPATH= cd -- "$(dirname -- "$SELF")" && pwd)
+exec "$ROOT/.local/node/bin/node" \
+  --import "file://$ROOT/.local/node_modules/tsx/dist/loader.mjs" \
+  "$ROOT/src/main.ts" "$@"

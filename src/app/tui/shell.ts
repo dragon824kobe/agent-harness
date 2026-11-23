@@ -1,4 +1,5 @@
 /** Full-screen framed TUI shell: a windowed chat application in the terminal. @module */
+import { APP_MARK, APP_NAME } from '../brand.ts'
 
 const GOLD = '\x1b[38;2;214;163;79m'
 const DIM = '\x1b[38;2;125;125;125m'
@@ -82,7 +83,7 @@ export async function runShell(options: ShellOptions): Promise<void> {
   }
 
   const draw = () => {
-    const topMid = `${BOLD}${GOLD}C O R I D I S${RESET}${GOLD} ─`
+    const topMid = `${BOLD}${GOLD}${APP_MARK}${RESET}${GOLD} ─`
     const meta = ` profile ${DIM}cli${RESET}${GOLD} · model ${DIM}${options.model}${RESET}${GOLD} · tools ${DIM}${options.tools}${RESET} `
     const topFill = Math.max(1, cols - width(topMid) - width(meta) - 3)
     let out = CLEAR
@@ -124,7 +125,7 @@ export async function runShell(options: ShellOptions): Promise<void> {
           const lines = await options.onLine(task)
           busy = false
           turns += 1
-          push(`${GOLD}◆ C O R I D I S${RESET}`, GOLD)
+          push(`${GOLD}◆ ${APP_MARK}${RESET}`, GOLD)
           for (const line of lines) push(line)
           draw()
         } else if (ch === '\x7f') {
@@ -170,11 +171,11 @@ export async function runShell(options: ShellOptions): Promise<void> {
         const lines = await options.onLine(task)
         busy = false
         turns += 1
-        push(`${GOLD}◆ C O R I D I S${RESET}`, GOLD)
+        push(`${GOLD}◆ ${APP_MARK}${RESET}`, GOLD)
         for (const line of lines) push(line)
       } catch (error: unknown) {
         busy = false
-        push(`${DIM}dsh: ${error instanceof Error ? error.message : String(error)}${RESET}`)
+        push(`${DIM}${APP_NAME}: ${error instanceof Error ? error.message : String(error)}${RESET}`)
       }
       draw()
       stdin.on('data', onData)

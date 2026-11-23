@@ -1,4 +1,4 @@
-# Default preset template. Copied to ~/.dsh/agent.cordis.yml on first run.
+# Default preset template. Copied to ~/.daodaodragon/agent.cordis.yml on first run.
 id: standard
 name: standard
 plugins:

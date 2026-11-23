@@ -1,10 +1,13 @@
 {
-  "name": "agent-harness",
+  "name": "daodaodragon",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.22.0",
-  "description": "爬虫 Agent 底座：Cordis 插件组合 + DeepSeek Harness 核心接口快照",
+  "description": "daodaodragon：联网检索与网页阅读的终端 Agent，Cordis 插件组合 + DeepSeek Harness 核心接口快照",
+  "bin": {
+    "daodaodragon": "./daodaodragon"
+  },
   "scripts": {
     "test": "./.local/node/bin/node --env-file-if-exists=.env --import tsx --test tests/cordis.spec.ts",
     "test:all": "./.local/node/bin/node --env-file-if-exists=.env --import tsx --test tests/*-spec.ts",
@@ -12,11 +15,11 @@
     "typecheck": "./.local/node/bin/node ./.local/node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
     "typecheck:core": "./.local/node/bin/node ./.local/node_modules/typescript/bin/tsc -p tsconfig.core.json --noEmit",
     "docs": "echo 'docs/ 下为教程与项目需求文档'",
-    "dsh": "./dsh",
     "test:plugins": "./.local/node/bin/node --import tsx --test tests/plugins/websearch/deepseek.spec.ts tests/plugins/providers/seed/seed.spec.ts",
     "typecheck:plugins": "./.local/node/bin/node ./.local/node_modules/typescript/bin/tsc -p tsconfig.plugins.json --noEmit",
     "test:preset": "./.local/node/bin/node --import tsx --test tests/preset/preset.spec.ts tests/app/app.spec.ts",
-    "test:agent": "./.local/node/bin/node --import tsx --test tests/app/agent.spec.ts tests/plugins/providers/seed/tool-calls.spec.ts tests/plugins/weather/weather.spec.ts"
+    "test:agent": "./.local/node/bin/node --import tsx --test tests/app/agent.spec.ts tests/plugins/providers/seed/tool-calls.spec.ts tests/plugins/weather/weather.spec.ts",
+    "daodaodragon": "./daodaodragon"
   },
   "dependencies": {
     "cordis": "4.0.0-rc.12"

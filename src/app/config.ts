@@ -1,14 +1,15 @@
-/** User config discovery under ~/.dsh, with a first-run template copy. @module */
+/** User config discovery under ~/.daodaodragon, with a first-run template copy. @module */
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { APP_NAME } from './brand.ts'
 
 export interface AppConfig {
   readonly presetPath: string
 }
 
 export function configDir(): string {
-  return join(homedir(), '.dsh')
+  return join(homedir(), `.${APP_NAME}`)
 }
 
 export function configPath(): string {

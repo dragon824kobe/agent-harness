@@ -15,7 +15,7 @@ import { SeedProvider, type ChatMessage, type ChatTool } from './plugins/provide
 import { createExecutor } from './plugins/tool-executor-native/index.ts'
 import { defineFetch } from './plugins/fetch/index.ts'
 import { defineWeather } from './plugins/weather/index.ts'
-import { DeepSeekSearchBackend } from './plugins/websearch/backends/deepseek.ts'
+import { So360Backend } from './plugins/websearch/backends/so360.ts'
 import { BingSearchBackend } from './plugins/websearch/backends/bing.ts'
 import { SerperBackend } from './plugins/websearch/backends/serper.ts'
 import { TavilyBackend } from './plugins/websearch/backends/tavily.ts'
@@ -78,19 +78,10 @@ function pickBackend(): SearchBackend {
   const tavilyKey = (env.TAVILY_API_KEY ?? '').trim()
   if (tavilyKey !== '') backends.push(new TavilyBackend({ apiKey: tavilyKey }))
 
-  // DeepSeek chat key doubles as the search key for its HTTP search endpoint.
-  const llmKey = (env.LLM_API_KEY ?? '').trim()
-  if (llmKey !== '') {
-    backends.push(new DeepSeekSearchBackend({
-      apiKey: llmKey,
-      baseUrl: (env.LLM_BASE_URL ?? 'https://api.deepseek.com').trim(),
-      model: (env.LLM_MODEL ?? 'deepseek-chat').trim(),
-    }))
-  }
-
-  // Bing needs no credentials and is reliable here, so it answers first.
-  // Keyed vendors are kept in the chain as higher-quality fallbacks.
-  backends.unshift(new BingSearchBackend())
+  // 360 HTML search is the default: no key, returns real titles/snippets.
+  // Bing stays in the chain as an explicit fallback for resilience.
+  backends.unshift(new So360Backend())
+  backends.push(new BingSearchBackend())
   return new FallbackSearchBackend({ backends })
 }
 

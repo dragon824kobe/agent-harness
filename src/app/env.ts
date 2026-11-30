@@ -10,7 +10,7 @@ export interface ModelConfig {
 }
 
 export interface SearchConfig {
-  readonly provider: 'bing' | 'deepseek'
+  readonly provider: 'so360' | 'bing'
   readonly apiKey: string
   readonly baseUrl: string
   readonly model: string
@@ -35,19 +35,8 @@ export function readModelConfig(env: NodeJS.ProcessEnv): ModelConfig | undefined
  * search working without credentials.
  */
 export function readSearchConfig(env: NodeJS.ProcessEnv): SearchConfig {
-  const apiKey = (env.SEARCH_API_KEY ?? '').trim()
   const requested = (env.SEARCH_PROVIDER ?? '').trim()
-  if (requested === 'bing') return bingConfig()
-  if (requested === '' && apiKey === '') return bingConfig()
-  if (apiKey === '') throw new Error('SEARCH_PROVIDER=deepseek 需要 SEARCH_API_KEY')
-  return {
-    provider: 'deepseek',
-    apiKey,
-    baseUrl: (env.SEARCH_BASE_URL ?? 'https://api.deepseek.com').trim(),
-    model: (env.SEARCH_MODEL ?? 'deepseek-chat').trim(),
-  }
-}
-
-function bingConfig(): SearchConfig {
-  return { provider: 'bing', apiKey: '', baseUrl: '', model: '' }
+  if (requested === 'bing') return { provider: 'bing', apiKey: '', baseUrl: '', model: '' }
+  // 360 HTML search needs no key and is the default.
+  return { provider: 'so360', apiKey: '', baseUrl: '', model: '' }
 }

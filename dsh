@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# Codex-style CLI entry. Runs the TypeScript source directly via local tsx.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+NODE="$ROOT/.local/node/bin/node"
+exec "$NODE" --import tsx "$ROOT/src/main.ts" "$@"

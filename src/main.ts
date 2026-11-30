@@ -17,6 +17,9 @@ import { defineFetch } from './plugins/fetch/index.ts'
 import { defineWeather } from './plugins/weather/index.ts'
 import { DeepSeekSearchBackend } from './plugins/websearch/backends/deepseek.ts'
 import { BingSearchBackend } from './plugins/websearch/backends/bing.ts'
+import { SerperBackend } from './plugins/websearch/backends/serper.ts'
+import { TavilyBackend } from './plugins/websearch/backends/tavily.ts'
+import { FallbackSearchBackend } from './plugins/websearch/backends/fusion.ts'
 import { defineWebSearch } from './plugins/websearch/tool-spec.ts'
 import type { SearchBackend } from './plugins/websearch/types.ts'
 
@@ -66,10 +69,29 @@ interface Tool {
 }
 
 function pickBackend(): SearchBackend {
-  const search = readSearchConfig(process.env)
-  return search.provider === 'deepseek'
-    ? new DeepSeekSearchBackend(search)
-    : new BingSearchBackend()
+  const backends: SearchBackend[] = []
+  const env = process.env
+
+  const serperKey = (env.SERPER_API_KEY ?? '').trim()
+  if (serperKey !== '') backends.push(new SerperBackend({ apiKey: serperKey }))
+
+  const tavilyKey = (env.TAVILY_API_KEY ?? '').trim()
+  if (tavilyKey !== '') backends.push(new TavilyBackend({ apiKey: tavilyKey }))
+
+  // DeepSeek chat key doubles as the search key for its HTTP search endpoint.
+  const llmKey = (env.LLM_API_KEY ?? '').trim()
+  if (llmKey !== '') {
+    backends.push(new DeepSeekSearchBackend({
+      apiKey: llmKey,
+      baseUrl: (env.LLM_BASE_URL ?? 'https://api.deepseek.com').trim(),
+      model: (env.LLM_MODEL ?? 'deepseek-chat').trim(),
+    }))
+  }
+
+  // Bing needs no credentials and is reliable here, so it answers first.
+  // Keyed vendors are kept in the chain as higher-quality fallbacks.
+  backends.unshift(new BingSearchBackend())
+  return new FallbackSearchBackend({ backends })
 }
 
 /** Build the enabled tools from the preset; a preset entry decides availability. */

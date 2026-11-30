@@ -168,6 +168,8 @@ export interface Frame {
 }
 
 /** Leading columns before the message text, and before the user's accent bar. */
+/** Rows the header must leave for the two rules, the input, the hint and some talk. */
+const HEADER_RESERVE = 6
 const INDENT = '  '
 const USER_PREFIX = `${INDENT}${ACCENT}▌${RESET} `
 
@@ -232,7 +234,7 @@ function header(state: FrameState, cols: number, rows: number): string[] {
 
   // Keep at least this many rows for rules, input, hint and a little conversation.
   for (const mascot of MASCOTS) {
-    const rendered = beside(mascot, 8)
+    const rendered = beside(mascot, HEADER_RESERVE)
     if (rendered !== undefined) return rendered
   }
   return plain()

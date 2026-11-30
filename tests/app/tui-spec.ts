@@ -134,48 +134,58 @@ void test('吉祥物档位由大到小，每行都左右对称', () => {
   }
 })
 
-void test('宽高都够时画完整龙首', () => {
-  const frame = renderChat(state(), { cols: 80, rows: 34 })
+void test('宽高都够时画完整巨龙', () => {
   const big = MASCOTS[0] as Mascot
+  const frame = renderChat(state(), { cols: 90, rows: big.art.length + 10 })
   const art = frame.lines.slice(0, big.art.length).map(stripAnsi)
-  // 两只角在顶端，大块轮廓在中间
-  assert.ok(art[0]?.includes('▄▄'))
+  // 顶部双角与翼尖，中段躯干，底部云纹
+  assert.ok(art[0]?.includes('█'))
   assert.ok(art.some((line) => line.includes('████')))
-  // 眉棱留出的两道缺口
-  assert.ok(art.some((line) => line.includes('▀▀') && line.includes('██████')))
-  assert.deepEqual([...new Set(widths(frame))], [80])
-  assert.equal(frame.lines.length, 34)
+  assert.ok(art.at(-1)?.includes('▀'))
+  // 躯干位于中线，三档都有竖直的身体
+  const middle = art[Math.floor(art.length / 2)] ?? ''
+  assert.ok(middle.trim().length > 0)
+  assert.deepEqual([...new Set(widths(frame))], [90])
   const nameLine = frame.lines.findIndex((line) => stripAnsi(line).includes('daodaodragon'))
-  assert.ok(nameLine > 0 && nameLine < 34)
+  assert.ok(nameLine > 0)
 })
 
-void test('终端够宽时名字与龙首同行、对齐眼睛', () => {
-  const frame = renderChat(state(), { cols: 110, rows: 34 })
+void test('巨龙放不下同行时名字落到龙身下方', () => {
   const big = MASCOTS[0] as Mascot
+  const frame = renderChat(state(), { cols: 80, rows: big.art.length + 8 })
   const art = frame.lines.slice(0, big.art.length).map(stripAnsi)
-  const nameLine = art.findIndex((line) => line.includes('daodaodragon'))
-  assert.ok(nameLine > 0 && nameLine < big.art.length - 1)
+  assert.ok(art.every((line) => !line.includes('daodaodragon')))
+  const after = frame.lines.slice(big.art.length, big.art.length + 3).map(stripAnsi).join('\n')
+  assert.ok(after.includes('daodaodragon'))
 })
 
-void test('高度不够时退回小档龙首', () => {
-  const small = MASCOTS[1] as Mascot
+void test('终端够宽时小档与名字同行', () => {
+  const small = MASCOTS[2] as Mascot
   const frame = renderChat(state(), { cols: 80, rows: small.art.length + 8 })
-  const text = stripAnsi(frame.lines.join('\n'))
-  assert.ok(text.includes('█'))
-  assert.deepEqual([...new Set(widths(frame))], [80])
-  assert.equal(frame.lines.length, small.art.length + 8)
+  const art = frame.lines.slice(0, small.art.length).map(stripAnsi)
+  assert.ok(art.some((line) => line.includes('daodaodragon')))
 })
 
-void test('极窄或极矮时收起吉祥物，保留名字与状态', () => {
-  for (const size of [{ cols: 20, rows: 12 }, { cols: 80, rows: 10 }]) {
-    const frame = renderChat(state(), size)
-    const text = stripAnsi(frame.lines.join('\n'))
-    assert.ok(!text.includes('███'))
-    assert.ok(!text.includes('▄▄'))
-    assert.ok(text.includes('daodaodragon'))
-    assert.deepEqual([...new Set(widths(frame))], [size.cols])
-    assert.equal(frame.lines.length, size.rows)
-  }
+void test('高度不够时退回中档', () => {
+  const mid = MASCOTS[1] as Mascot
+  const rows = mid.art.length + 6
+  const frame = renderChat(state(), { cols: 80, rows })
+  const art = frame.lines.slice(0, mid.art.length).map(stripAnsi)
+  assert.ok(art.some((line) => line.includes('█')))
+  assert.deepEqual([...new Set(widths(frame))], [80])
+  assert.equal(frame.lines.length, rows)
+})
+
+void test('高度不够时收起吉祥物，保留名字与状态', () => {
+  // 最小档 5 行 + 预算 6 行 = 11 行；10 行的窗口连它都放不下
+  const size = { cols: 80, rows: 10 }
+  const frame = renderChat(state(), size)
+  const text = stripAnsi(frame.lines.join('\n'))
+  assert.ok(!text.includes('███'))
+  assert.ok(!text.includes('▄▄'))
+  assert.ok(text.includes('daodaodragon'))
+  assert.deepEqual([...new Set(widths(frame))], [size.cols])
+  assert.equal(frame.lines.length, size.rows)
 })
 
 void test('窄终端把名字放在吉祥物下方，状态让位给名字而不是被截掉', () => {

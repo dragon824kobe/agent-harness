@@ -20,27 +20,64 @@ export interface Mascot {
 }
 
 /**
- * A dragon head drawn at two sizes, plus the drawing to use when neither fits.
- * The renderer picks the largest one that the window has room for, so the
- * header never crowds out the conversation.
+ * The dragon, drawn at three sizes. The renderer keeps the largest one the
+ * window has room for, so the header never crowds out the conversation.
  *
- * Both sizes are the same design: horns, a solid skull cut by two brow slits,
- * a pupil in each socket, and a jaw split by two fangs. Every row is mirrored
- * around the centre column, so the face stays symmetrical at any font.
+ * Every size is the same heraldic design scaled down: horns, a head with
+ * cut-out eyes, wings swept up and out with a scalloped trailing edge, a narrow
+ * body with chest stripes, a forked tail and a cloud base. Rows are mirrored
+ * around the centre column, so the drawing stays symmetrical in any font.
  */
 export const MASCOTS: readonly Mascot[] = [
   {
-    width: 20,
+    width: 63,
     art: [
-      '     ▄▄      ▄▄',
-      '    ████████████',
-      '  ████████████████',
-      ' ████▀▀██████▀▀████',
-      ' ████ ▄█▄  ▄█▄ ████',
-      ' ██████████████████',
-      '  ████  ▀▀▀▀  ████',
-      '   ▀████████████▀',
-      '     ▀▀▀▀▀▀▀▀▀▀',
+        '  ▄                 ▄█▄                 ▄█▄                 ▄',
+        ' ▄██▄             ▀▀████▄             ▄████▀▀             ▄██▄',
+        '▄██████▄      █▄     ▀████▄         ▄████▀     ▄█      ▄██████▄',
+        ' ▀████████▄  ▀▀███▄▄    ▀███▄     ▄███▀    ▄▄███▀▀  ▄████████▀',
+        '   ▀████████▄▄   ▀▀███▄▄  ▀█████████▀  ▄▄███▀▀   ▄▄████████▀',
+        '     ██████████▄     ▀▀▀▀██▀▀▀███▀▀▀██▀▀▀▀     ▄██████████',
+        '     █████████████▄      █▄ ▀ ███ ▀ ▄█      ▄█████████████',
+        '     ██▀█████████████▄   █████████████   ▄█████████████▀██',
+        '        ██▀█████████████▄█████████████▄█████████████▀██',
+        '        ▀  ███▀█████████▀ ███████████ ▀█████████▀███  ▀',
+        '           █▀  ███▀▀██▀   █▄▄▄▄▄▄▄▄▄█   ▀██▀▀███  ▀█',
+        '               █▀         ███████████         ▀█',
+        '                          █▄▄▄▄▄▄▄▄▄█',
+        '                          ███████████',
+        '                          █▄▄▄▄▄▄▄▄▄█',
+        '                         ▄███████████▄',
+        '                       ▄█▀███████████▀█▄',
+        '                      ▀█▄█████████████▄█▀',
+        '                     ▄██████▀▀▀▀▀▀▀██████▄',
+        '                     ▀█████         █████▀',
+        '                     ▄████           ████▄',
+        '                    ▄████▀           ▀████▄',
+        '                     ▀▀▀▄▄▄▄▄▄   ▄▄▄▄▄▄▀▀▀',
+        ' ▀▀▀▄▄    ▄ ▄▄▄▄▄▄    ▀▀               ▀▀    ▄▄▄▄▄▄ ▄    ▄▄▀▀▀',
+    ],
+  },
+  {
+    width: 42,
+    art: [
+        ' ▄           ▄▄            ▄▄           ▄',
+        '▄██▄▄    ▄   ▀██▄        ▄██▀   ▄    ▄▄██▄',
+        '▀█████▄  ▀▀█▄▄  ▀█▄    ▄█▀  ▄▄█▀▀  ▄█████▀',
+        '  ▀██████▄   ▀▀▄▄▄██████▄▄▄▀▀   ▄██████▀',
+        '   ████████▄▄    █▀ ██ ▀█    ▄▄████████',
+        '   ▀ █████████▄▄ ████████ ▄▄█████████ ▀',
+        '     ▀ ██▀██████▀████████▀██████▀██ ▀',
+        '       ▀  █▀ ▀▀  █▄▄▄▄▄▄█  ▀▀ ▀█  ▀',
+        '                 █▄▄▄▄▄▄█',
+        '                 █▀▀▀▀▀▀█',
+        '                 ████████',
+        '               ▄▀████████▀▄',
+        '             ▄██████████████▄',
+        '            ▀ ▄███      ███▄ ▀',
+        '              ██▀        ▀██',
+        '▄▄▄           █▄▀▀▀    ▀▀▀▄█           ▄▄▄',
+        '      ▀▀▀▀▀                    ▀▀▀▀▀',
     ],
   },
   {

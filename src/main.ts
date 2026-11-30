@@ -222,6 +222,8 @@ export async function run(argv: readonly string[]): Promise<string> {
   const args = parse(argv)
   if (args.kind === 'help') return HELP
   if (args.kind === 'backends') {
+    const here = dirname(fileURLToPath(import.meta.url))
+    loadEnvFile(join(here, '..', '.env'))
     const backend = pickBackend()
     const priority = (backend as { priority?: readonly string[] }).priority ?? []
     return `search backends (priority): ${priority.join(' -> ')}`

@@ -213,6 +213,7 @@ function parse(argv: readonly string[]) {
   const at = argv.indexOf('--config')
   const config = at >= 0 ? argv[at + 1] : undefined
   const rest = at >= 0 ? [...argv.slice(0, at), ...argv.slice(at + 2)] : [...argv]
+  if (rest[0] === 'backends') return { kind: 'backends' as const, config }
   if (rest[0] === 'prompt') return { kind: 'prompt' as const, task: rest.slice(1).join(' '), config }
   return { kind: 'interactive' as const, config }
 }
@@ -220,6 +221,11 @@ function parse(argv: readonly string[]) {
 export async function run(argv: readonly string[]): Promise<string> {
   const args = parse(argv)
   if (args.kind === 'help') return HELP
+  if (args.kind === 'backends') {
+    const backend = pickBackend()
+    const priority = (backend as { priority?: readonly string[] }).priority ?? []
+    return `search backends (priority): ${priority.join(' -> ')}`
+  }
   if (args.kind === 'prompt' && !args.task.trim()) throw new Error(`${COMMAND} prompt 需要任务文本`)
 
   const runtime = await createRuntime(args.config)

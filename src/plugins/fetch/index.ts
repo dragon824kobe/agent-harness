@@ -1,7 +1,7 @@
 /** Fetch tool: read one page as text after a search. @module */
 import { fetchPage, type FetchedPage } from './backends/http.ts'
 
-export const FETCH_NAME = 'fetch'
+export const FETCH_NAME = 'web-fetch'
 
 export interface FetchRequest {
   readonly url: string

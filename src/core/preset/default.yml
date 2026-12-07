@@ -2,11 +2,11 @@
 id: standard
 name: standard
 plugins:
-  - id: websearch
+  - id: web-search
     name: ../../src/plugins/websearch/index.ts
     config:
       count: 10
-  - id: fetch
+  - id: web-fetch
     name: ../../src/plugins/fetch/index.ts
   - id: weather
     name: ../../src/plugins/weather/index.ts

@@ -5,9 +5,9 @@ plugins:
   - id: web-search
     name: ../../src/plugins/websearch/index.ts
     config:
-      provider: deepseek
+      provider: so360
       count: 10
-  - id: fetch
+  - id: web-fetch
     name: ../../src/plugins/fetch/index.ts
   - id: weather
     name: ../../src/plugins/weather/index.ts

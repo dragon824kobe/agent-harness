@@ -1,7 +1,7 @@
 /** Websearch tool definition and registration. @module */
 import type { SearchBackend, SearchRequest, SearchToolOptions } from './types.ts'
 
-export const WEBSEARCH_NAME = 'websearch'
+export const WEBSEARCH_NAME = 'web-search'
 
 /** Clamp a caller count to the tool's supported range. */
 export function clampCount(value: unknown): number {

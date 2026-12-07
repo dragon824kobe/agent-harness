@@ -55,8 +55,8 @@ function systemPrompt(today: string): string {
 今天是 ${today}（北京时间）。遇到“最新”“最近”“今年”这类时效问题，以检索结果和页面上的日期为准，不凭训练记忆作答。
 
 工作方式：
-1. 天气类问题用 weather，其他外部事实用 websearch 找候选来源；时效性强的查询在 query 里带上年份或月份。
-2. 对关键来源用 fetch 读取正文后再下结论，只看标题不足以判断进展。
+1. 天气类问题用 weather，其他外部事实用 web-search 找候选来源；时效性强的查询在 query 里带上年份或月份。
+2. 对关键来源用 web-fetch 读取正文后再下结论，只看标题不足以判断进展。
 3. 回答逐条附上 URL，并注明来源的发布或更新日期。
 4. 结果不支撑结论时说明缺口，不补写未检索到的内容。`
 }
@@ -88,7 +88,7 @@ function pickBackend(): SearchBackend {
 /** Build the enabled tools from the preset; a preset entry decides availability. */
 function buildTools(preset: Preset): Tool[] {
   const tools: Tool[] = []
-  const search = preset.plugins.find((plugin) => plugin.id === 'websearch')
+  const search = preset.plugins.find((plugin) => plugin.id === 'web-search')
   if (search !== undefined) {
     tools.push(defineWebSearch(pickBackend(), {
       // Snippets carry the text and the freshness dates the model needs; only an explicit false drops them.
@@ -96,7 +96,7 @@ function buildTools(preset: Preset): Tool[] {
       defaultCount: Number(search.config?.count ?? 10),
     }))
   }
-  if (preset.plugins.some((plugin) => plugin.id === 'fetch')) tools.push(defineFetch())
+  if (preset.plugins.some((plugin) => plugin.id === 'web-fetch')) tools.push(defineFetch())
   if (preset.plugins.some((plugin) => plugin.id === 'weather')) tools.push(defineWeather())
   return tools
 }
@@ -151,7 +151,9 @@ async function createRuntime(userPresetPath?: string): Promise<Runtime> {
     ...loaded,
     plugins: loaded.plugins.map((plugin) => ({
       ...plugin,
-      id: plugin.id === 'web-search' ? 'websearch' : plugin.id,
+      id: plugin.id === 'websearch' ? 'web-search'
+        : plugin.id === 'fetch' ? 'web-fetch'
+        : plugin.id,
     })),
   }
 
